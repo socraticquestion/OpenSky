@@ -20,7 +20,10 @@ What TV mode changes:
 
 ## What you need
 - A **Raspberry Pi 5** (or 4) with its power supply, a **microSD card** (32 GB or bigger) and a **micro-HDMI to HDMI cable**.
-- A **TV** with an HDMI input. A 1080p TV fits OpenSky's layout exactly. A 720p TV works too, just less sharp.
+- A **TV** with an HDMI input, any resolution. OpenSky fits its layout to the screen, so a 720p TV (which the Pi
+  usually runs at 1360×768 or 1280×720) shows the same as a 1080p one, just a little less sharp. Let the Pi use the
+  resolution it picks by itself, which is the TV's own: sending 1080p to a 720p TV makes the TV shrink the picture,
+  which blurs small text.
 - **Your phone**, and for the install a **computer** (or an SSH app on your phone, e.g. Termius). No keyboard or
   mouse needed, but one is handy if something goes wrong.
 
@@ -119,12 +122,13 @@ The night schedule is a setting on the screen itself. Two ways to set it without
 Most TVs "overscan": they enlarge the picture a little and cut off its edges. First try the TV's picture settings
 (*Wide / Picture size / Aspect ratio* → **Normal**, *Just Scan*, *Screen Fit* or *Full Pixel*; some TVs only offer
 it once the input is named **PC** or **Computer**). If the TV has nothing like that, shrink the Pi's picture instead:
-`sudo nano /boot/firmware/cmdline.txt` and add this to the end of the (single) line, with a space before it:
+`sudo nano /boot/firmware/cmdline.txt` and add this to the end of the (single) line, with a space before it. Use
+your TV's resolution: `1360x768` on a 720p VIZIO, as here, or `1920x1080` on a 1080p TV.
 ```
-video=HDMI-A-1:1920x1080@60,margin_left=40,margin_right=40,margin_top=24,margin_bottom=24
+video=HDMI-A-1:1360x768@60,margin_left=28,margin_right=28,margin_top=16,margin_bottom=16
 ```
 Restart the Pi (`sudo reboot`), then raise or lower the numbers until everything fits. (`HDMI-A-1` is the HDMI port
-next to the power plug; the other one is `HDMI-A-2`.)
+next to the power plug; the other one is `HDMI-A-2`.) OpenSky fits itself into whatever space is left.
 
 ### The TV doesn't switch off at night (or only goes black)
 - Check that CEC is on in the TV's menu (step 1), then restart OpenSky (`opensky restart`). OpenSky only offers TV
