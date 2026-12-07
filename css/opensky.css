@@ -88,3 +88,17 @@ html, body {
 .os-toast.show { transform: translate(-50%, 0); visibility: visible; transition: transform .25s ease; }
 .os-toast[data-type="success"] { background: #3f9467; }   /* muted sage, matches the palette */
 .os-toast[data-type="error"] { background: #d2604e; }     /* soft coral red */
+
+/* ===== TV mode (opensky.json → screen.tv) =====
+   A screen nobody touches: a TV across the room, changed only from phones. The Sidebar puts `os-tv` on <html>
+   (and makes text bigger). Hidden here: the left bar, the buttons only a finger can use, and the pointer. A mouse
+   or keyboard used for a moment adds `os-tv-awake`, which brings everything back until it's left alone. */
+html.os-tv:not(.os-tv-awake) { --os-content-left: 28px; }
+html.os-tv:not(.os-tv-awake) .os-side-wrap,
+html.os-tv:not(.os-tv-awake) .hd-nav,
+html.os-tv:not(.os-tv-awake) .hd-see-all,
+html.os-tv:not(.os-tv-awake) .lc-add-item,
+html.os-tv:not(.os-tv-awake) .osu-x,
+html.os-tv:not(.os-tv-awake) .osu-actions { display: none !important; }
+html.os-tv:not(.os-tv-awake),
+html.os-tv:not(.os-tv-awake) * { cursor: none !important; }

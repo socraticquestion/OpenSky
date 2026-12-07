@@ -5,6 +5,7 @@ About 20 minutes, most of it waiting. You don't need to know Linux; just copy an
 ## What you need
 - A **Raspberry Pi 5 or 4** (2 GB+ RAM). A Pi 5 is snappier.
 - A **touchscreen** (any HDMI or DSI touch display; 15–27″ landscape looks best).
+  **No touchscreen, just a TV?** That works too, with phones for everything: see [tv.md](tv.md).
 - A **microSD card**, 32 GB or bigger, plus the Pi's power supply.
 - Wi-Fi or a network cable.
 

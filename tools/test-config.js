@@ -100,6 +100,23 @@ ok("18 the Pi's rule (lib/accent.js) and the screen/phone's (OpenSkyAccent) agre
   SA.light("#fff4cc") && SA.light("#ffffff") && !SA.light("#e8663f") && !SA.light("#1d4ed8"));
 delete global.window; delete global.document;
 
+// TV mode (screen.tv): the Sidebar, Settings and Setup know; no on-screen keyboard unless asked for; off by default
+const tvOn = build({ screen: { tv: true } }), tvKb = build({ screen: { tv: true }, keyboard: { enabled: true } });
+const tvOff = build({}), tvOdd = build({ screen: { tv: "yes" } });
+const tvOf = (c) => ["MMM-OpenSky-Sidebar", "MMM-OpenSky-Settings", "MMM-OpenSky-Setup"].map((n) => mod(c, n).config.tv);
+ok("19 TV mode: screen.tv reaches the Sidebar, Settings and phone setup; the on-screen keyboard only when keyboard.enabled is true",
+  tvOf(tvOn).every((v) => v === true) && !mod(tvOn, "MMM-OpenSky-Keyboard") && !!mod(tvKb, "MMM-OpenSky-Keyboard"),
+  tvOf(tvOn));
+ok("20 TV mode is off unless screen.tv is exactly true (the touch screen keeps its keyboard)",
+  tvOf(tvOff).every((v) => v === false) && tvOf(tvOdd).every((v) => v === false) && !!mod(tvOff, "MMM-OpenSky-Keyboard"));
+
+// TV mode's "Automatic" sleep: real TV standby when the TV answers over HDMI-CEC; touch screens keep their rule
+const scr = require(path.join(__dirname, "..", "lib", "screen.js"));
+const tvAvail = { soft: true, cec: true, output: true, backlight: false, outputs: ["HDMI-A-1"] };
+ok("21 TV mode: Automatic sleep = TV standby when the TV answers; no answer → black screen; not TV mode → as before",
+  scr.resolve("auto", tvAvail, true) === "cec" && scr.resolve("auto", { ...tvAvail, cec: false }, true) === "soft" &&
+  scr.resolve("auto", tvAvail) === "soft" && scr.resolve("auto", { ...tvAvail, backlight: "/x" }, true) === "backlight" &&
+  scr.resolve("output", tvAvail, true) === "output");
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`SUMMARY pass=${passed} fail=${failed}`);

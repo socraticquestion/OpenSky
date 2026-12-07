@@ -225,14 +225,19 @@ const familyName = String((s.family && s.family.name) || "").trim();
 
 const loc = s.location || {};
 const units = locale.units === "metric" ? "metric" : "imperial";
+// TV mode (screen.tv): a screen nobody touches — a TV across the room, changed only from phones. No left bar or
+// touch-only buttons (they come back for a moment when a mouse or keyboard is used), bigger text, no cursor, no
+// on-screen keyboard unless asked for, real TV standby when the TV answers over HDMI-CEC, phone setup without a tap.
+const tv = !!(s.screen && s.screen.tv === true);
 const header = s.header || {};
 
 
 // Modules shown on every page
 const fixed = [
-  { module: "MMM-OpenSky-Settings", config: {} },
-  { module: "MMM-OpenSky-Setup", config: {} },
-  ...(s.keyboard && s.keyboard.enabled === false ? [] : [{ module: "MMM-OpenSky-Keyboard", config: { layout: (s.keyboard && s.keyboard.layout) || "en" } }]),
+  { module: "MMM-OpenSky-Settings", config: { tv } },
+  { module: "MMM-OpenSky-Setup", config: { tv } },
+  // (TV mode: a real keyboard, if any — the on-screen one only when keyboard.enabled is true)
+  ...((s.keyboard && s.keyboard.enabled === false) || (tv && !(s.keyboard && s.keyboard.enabled === true)) ? [] : [{ module: "MMM-OpenSky-Keyboard", config: { layout: (s.keyboard && s.keyboard.layout) || "en" } }]),
   ...(familyLists.length ? [{ module: "MMM-OpenSky-Lists", config: { lists: familyLists, refreshMinutes: listSettings.refreshMinutes || 2 } }] : []),
   ...(calendarSources.length ? [{ module: "MMM-OpenSky-EventEditor", config: { editable: editableCalendars, servicePort } }] : []),
   ...(calendarSources.length ? [{ module: "MMM-OpenSky-Calendars", config: { sources: calendarSources } }] : []),
@@ -267,7 +272,8 @@ const fixed = [
       screenServiceUrl: (s.screen && s.screen.serviceUrl) || null,
       showSettings: true,
       accent: accentOf(s.look && s.look.accent),
-      scale: (s.look && s.look.scale) || "auto"
+      scale: (s.look && s.look.scale) || "auto",
+      tv
     }
   }
 ];

@@ -6,6 +6,9 @@
  *   otherwise it shows a black "soft sleep" cover that the next touch removes. Works on any screen.
  * - Auto-return: after `idleReturnMinutes` without a touch, popups close, views reset and it goes back to the
  *   first page (not while a timer is running or ringing on the Timer page). 0 = off.
+ * - TV mode (opensky.json → screen.tv): a screen nobody touches. <html> gets the class `os-tv` and css/opensky.css
+ *   hides this strip, the touch-only buttons and the pointer; text is `tvZoom` times bigger. A mouse or keyboard
+ *   used for a moment brings them all back (`os-tv-awake`) until `tvAwakeSeconds` after the last move or key.
  *
  * Notifications sent: PAGE_CHANGED (MMM-pages), OPENSKY_IDLE_RESET, OPENSKY_SCREEN_SLEEP (true/false),
  * OPENSKY_SETTINGS_OPEN, HIDE_KEYBOARD.   Received: PAGE_CHANGED, OPENSKY_WAKE (e.g. a timer finished),
@@ -21,6 +24,9 @@ Module.register("MMM-OpenSky-Sidebar", {
     showSettings: false,         // true once a settings page/module is installed
     accent: null,                // opensky.json → look.accent: a palette color name ("teal") or "#rrggbb"; null = peach
     scale: "auto",               // opensky.json → look.scale: "auto" fits the 1920×1080 design to the screen; or a number (e.g. 1.2)
+    tv: false,                   // opensky.json → screen.tv (TV mode)
+    tvZoom: 1.25,                // TV mode with scale "auto": this much bigger than "fit", for reading across a room
+    tvAwakeSeconds: 20,          // TV mode: how long the bar, buttons and pointer stay after the last mouse move or key
     ui: { width: 92, gap: 8, tile: 76, icon: 28, font: 12 }
   },
 
@@ -36,15 +42,37 @@ Module.register("MMM-OpenSky-Sidebar", {
     if (this.config.idleReturnMinutes > 0) setInterval(() => this.checkIdle(), 10 * 1000);
     document.documentElement.style.setProperty("--os-side-width", `${this.config.ui.width}px`);
     this.applyAccent(this.config.accent);
+    if (this.config.tv) this.startTv();
     this.applyScale();
     window.addEventListener("resize", () => this.applyScale());
   },
 
+  // TV mode: everything touch-only stays hidden until someone really uses a mouse or keyboard
+  startTv() {
+    const root = document.documentElement;
+    root.classList.add("os-tv");
+    let lastX = null, lastY = null;
+    const awake = (e) => {
+      // Chromium sends a pointermove without any movement when the page changes under a resting pointer (and showing
+      // the bar moves the page): only a real move counts, or the bar would keep itself awake
+      if (e.type === "pointermove") {
+        const moved = lastX === null || Math.abs(e.screenX - lastX) > 2 || Math.abs(e.screenY - lastY) > 2;
+        lastX = e.screenX; lastY = e.screenY;
+        if (!moved) return;
+      }
+      root.classList.add("os-tv-awake");
+      clearTimeout(this.tvAwakeTimer);
+      this.tvAwakeTimer = setTimeout(() => root.classList.remove("os-tv-awake"), this.config.tvAwakeSeconds * 1000);
+    };
+    ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"].forEach((ev) => document.addEventListener(ev, awake, { capture: true, passive: true }));
+  },
+
   // OpenSky is laid out for 1920×1080; other screens get the same layout scaled to fit (a 1280×720 screen at 2/3,
-  // a 4K screen at 2×), so nothing is cut off or tiny. look.scale overrides it.
+  // a 4K screen at 2×), so nothing is cut off or tiny. look.scale overrides it. TV mode: tvZoom times that, and the
+  // pages (laid out in screen-relative units) fill the screen with fewer, bigger things.
   applyScale() {
     const fixed = Number(this.config.scale);
-    const auto = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    const auto = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * (this.config.tv ? this.config.tvZoom : 1);
     const z = fixed > 0 ? fixed : Math.max(0.5, Math.min(2.5, auto));
     document.body.style.zoom = Math.abs(z - 1) < 0.01 ? "" : String(z);
     document.documentElement.style.setProperty("--os-zoom", String(z));

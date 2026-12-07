@@ -3,6 +3,7 @@
 | | |
 |---|---|
 | [install.md](install.md) | From an empty SD card to a working screen (about 20 minutes) |
+| [tv.md](tv.md) | On a TV with no touchscreen: TV mode, changed from phones (Raspberry Pi + any HDMI TV) |
 | [configure.md](configure.md) | Every setting — most of them are also on the phone page and in Settings on the screen |
 | [google-calendar.md](google-calendar.md) | Google Calendar with adding and editing (a one-time Google key) |
 | [music.md](music.md) | Add-on: the screen becomes an AirPlay and Spotify speaker, with a Music page |

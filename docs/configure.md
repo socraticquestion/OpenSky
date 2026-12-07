@@ -59,6 +59,17 @@ default peach. Pick it on the screen (Settings → Look & extras: a chip, or typ
 the phone (Extras: a chip, the color picker, or a code). A very light color gets a warning: the text on buttons is
 white.
 
+## TV mode (no touchscreen)
+```json
+"screen": { "tv": true }
+```
+For a screen nobody touches, such as a TV across the room: the family changes things from their phones (calendar
+and list apps, and the phone page). No left bar or touch-only buttons, everything 25% bigger, no pointer, no on-screen
+keyboard (unless `"keyboard": { "enabled": true }`), phone setup without a tap (`opensky phone`), and "Automatic" sleep
+uses TV standby over HDMI-CEC when the TV answers. Moving a mouse or pressing a key brings the bar and buttons back
+for 20 seconds. `look.scale` still works: a number replaces TV mode's own size (about 1.35 is the most before things
+get cut off). The whole setup, step by step: [tv.md](tv.md).
+
 ## Pages
 ```json
 "pages": ["home", "calendar", "lists", "timer"]
@@ -271,6 +282,9 @@ if you use a real keyboard. Dates and times use pickers instead.
 "setup": { "port": 8090 }
 ```
 The port the phone page uses while setup is open (only then). Change it if something else on the Pi uses 8090.
+
+`opensky phone` (on the Pi, or over SSH) opens phone setup on the screen without a tap. Handy on a TV, or when the
+screen is out of reach.
 
 ## Automatic backups
 ```json

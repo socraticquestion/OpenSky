@@ -1,0 +1,140 @@
+# OpenSky on a TV (no touchscreen)
+
+**TV mode** is for a screen nobody touches, like a TV on the kitchen wall. The TV just shows the week, the lists,
+the weather and photos, and the family changes things **from their phones**:
+
+- **Events:** in the Google Calendar app (or iCloud, Outlook…). The TV shows them within a few minutes.
+- **Groceries and chores:** in the Todoist app. The TV shows them within two minutes.
+- **Photos and settings:** OpenSky's phone page. The TV shows a QR code when you ask for it.
+
+What TV mode changes:
+- No left button bar and no buttons only a finger could use (Add Event, the week arrows, Add item, See all).
+- Everything is **25% bigger**, so it reads from across the room. The page fills the TV with fewer, bigger things.
+- No mouse pointer and no on-screen keyboard.
+- **Phone setup opens without a tap.** It opens by itself the first time; later, `opensky phone` opens it. An expired
+  pairing code is replaced by itself, and the card goes away by itself.
+- **Real TV standby at night:** "Automatic" sleep turns the TV off over HDMI-CEC when the TV answers, instead of
+  just showing black.
+- Plug in a **mouse or keyboard** and move it: the bar and buttons come back (the screen's own Settings too) until
+  it's left alone for 20 seconds.
+
+## What you need
+- A **Raspberry Pi 5** (or 4) with its power supply, a **microSD card** (32 GB or bigger) and a **micro-HDMI to HDMI cable**.
+- A **TV** with an HDMI input. A 1080p TV fits OpenSky's layout exactly. A 720p TV works too, just less sharp.
+- **Your phone**, and for the install a **computer** (or an SSH app on your phone, e.g. Termius). No keyboard or
+  mouse needed, but one is handy if something goes wrong.
+
+## 1. Get the TV ready
+These steps are for a VIZIO TV; other TVs have the same settings under other names.
+1. Plug the Pi into one of the TV's HDMI inputs and pick that input.
+2. **Turn on CEC** (it lets the Pi switch the TV off at night and back on in the morning):
+   remote **Menu → System → CEC → Enable** (on some models *CEC Function → On*), then **Device Discovery**.
+   Other brands call it Anynet+ (Samsung), SimpLink (LG), BRAVIA Sync (Sony) or "Control other devices".
+3. **Show the whole picture:** set **Wide** (or *Picture size / Aspect ratio*) to **Normal**, not Zoom or
+   Panoramic. If the edges are still cut off later, see [Edges are cut off](#edges-are-cut-off).
+
+## 2. Put Raspberry Pi OS on the card
+Follow [install.md, step 1](install.md#1-put-raspberry-pi-os-on-the-card), and in **Edit settings**:
+- set the **hostname** to `opensky` (so you can reach it as `opensky.local`)
+- turn on **SSH** (with a password is fine)
+
+Put the card in the Pi and switch it on. The TV shows the Pi's desktop after a few minutes.
+
+## 3. Install OpenSky over SSH
+On the computer, open a terminal (Windows: *Terminal* or *PowerShell*; Mac: *Terminal*) and sign in to the Pi with
+the username you chose:
+```bash
+ssh pi@opensky.local
+```
+Then install it the same way as on a touchscreen ([install.md, step 2](install.md#2-install-opensky)):
+```bash
+git clone https://github.com/CosmoJM/OpenSky.git ~/OpenSky
+cd ~/OpenSky
+./install.sh
+```
+> Using a copy of OpenSky with TV mode that isn't in the main OpenSky yet (your own fork)? Clone that address
+> instead, and add `"update": { "channel": "main" }` in the next step, so `opensky update` follows that copy's main
+> branch rather than OpenSky's releases (which wouldn't have TV mode).
+
+Answer the installer's questions (yes to all the yes/no ones). Then **turn on TV mode**: type `opensky edit`, and add
+this line just after the first `{`:
+```json
+  "screen": { "tv": true },
+```
+Save with Ctrl+O, Enter, exit with Ctrl+X, then restart the Pi: `sudo reboot`.
+
+## 4. Set it up from your phone
+After the restart the TV shows **Set up from your phone** with a QR code and a 6-digit code. Scan it with your
+phone's camera (the phone must be on the same Wi-Fi) and type the code. Then:
+
+**Your family:** the name shown at the top, and your town for the weather.
+
+**Calendars — Google, the simple way.** The TV only shows events; everyone adds and changes them in Google
+Calendar on their own phone. So OpenSky only needs to *read* the calendar:
+1. On a computer, open Google Calendar → ⚙ **Settings** → pick the calendar on the left → **Integrate calendar** →
+   copy the **Secret address in iCal format**.
+2. On the phone page: **Calendars → Add a calendar → Link**, paste it, pick a name and a color.
+3. Do the same for each calendar (one per person is nice: each gets its own color).
+4. Remove the **Family · On this screen** calendar OpenSky starts with: on a TV nobody can add events to it.
+
+If new events take too long to appear on the TV, use the Google sign-in way in
+[google-calendar.md](google-calendar.md) instead. It reads Google directly, but takes about 10 minutes to set up.
+
+**Lists — Todoist.** OpenSky's own lists can only be changed on the screen, so on a TV use Todoist, a free app
+for iPhone and Android:
+1. In Todoist, make two projects: **Groceries** and **Chores**. **Share** each one with the family (open the
+   project → Share). The free plan is enough for this.
+2. In Todoist on a computer: **Settings → Integrations → Developer → API token**, copy it.
+3. On the phone page: **Lists**. Set each list's **Kept in** to **Todoist** (or add new lists named like the
+   projects), and paste the token into **Todoist API token**.
+
+**Photos:** **Photos → Add photos from this phone**, and pick as many as you like.
+
+Tap **Finish**. OpenSky restarts with everything on the TV.
+
+## 5. Turn the TV off at night
+The night schedule is a setting on the screen itself. Two ways to set it without a touchscreen:
+- **With a mouse** (any USB mouse, plugged in for a minute): move it, and the left bar appears. Open **Settings**.
+  Under **Sleep at night**, switch on **Turn the screen off at night** and set **Off at** and **On at**. Leave
+  **Sleep turns off by** on **Automatic (recommended)**: in TV mode that's TV standby when the TV answers. Click
+  **Test** next to it: the TV should switch off and come back after 10 seconds.
+- **Over SSH:** `nano ~/OpenSky/config/device.json` and put in (change the times to yours):
+  ```json
+  { "sleep": { "enabled": true, "off": "22:00", "on": "06:30" }, "screenOff": "auto" }
+  ```
+  Save, then `opensky restart`.
+
+## Everyday
+| To… | Do this |
+|---|---|
+| Add or change an event | The Google Calendar app (or your calendar app) on your phone |
+| Add groceries, tick off chores | The Todoist app |
+| Add photos, change settings | Run `opensky phone` (over SSH, or from an SSH app on your phone), then scan the QR code on the TV |
+| Make text bigger or smaller | `opensky edit` → `"look": { "scale": 1.3 }` (TV mode's own size is 1.25; above about 1.35 things start to get cut off), then `opensky restart` |
+| Use the screen's own buttons for a while | Plug in a mouse and move it |
+| Go back to touchscreen behavior | `opensky edit` → `"screen": { "tv": false }`, then `opensky restart` |
+
+## If something's off
+### Edges are cut off
+Most TVs "overscan": they enlarge the picture a little and cut off its edges. First try the TV's picture settings
+(*Wide / Picture size / Aspect ratio* → **Normal**, *Just Scan*, *Screen Fit* or *Full Pixel*; some TVs only offer
+it once the input is named **PC** or **Computer**). If the TV has nothing like that, shrink the Pi's picture instead:
+`sudo nano /boot/firmware/cmdline.txt` and add this to the end of the (single) line, with a space before it:
+```
+video=HDMI-A-1:1920x1080@60,margin_left=40,margin_right=40,margin_top=24,margin_bottom=24
+```
+Restart the Pi (`sudo reboot`), then raise or lower the numbers until everything fits. (`HDMI-A-1` is the HDMI port
+next to the power plug; the other one is `HDMI-A-2`.)
+
+### The TV doesn't switch off at night (or only goes black)
+- Check that CEC is on in the TV's menu (step 1), then restart OpenSky (`opensky restart`). OpenSky only offers TV
+  standby when the TV answers over CEC.
+- In Settings (with a mouse), **Sleep turns off by** lists **TV standby (HDMI-CEC)** when the TV answers. Pick it and
+  tap **Test**.
+- If the TV never answers, **Black screen + dim** still works; the TV just stays on, showing black.
+
+### The phone setup card isn't on the TV
+Run `opensky phone`. The card closes by itself after 30 minutes without a phone, and after **Finish**.
+
+### Everything else
+[troubleshooting.md](troubleshooting.md) covers calendars, lists, photos and the phone page.

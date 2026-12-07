@@ -100,6 +100,11 @@ case "${1:-help}" in
              *) echo "Add-ons:"; echo "  opensky addon music          this screen becomes an AirPlay + Spotify speaker (a Music page)"
                 echo "  opensky addon music remove   take it off again"; exit 1 ;;
            esac ;;
+  phone)   # "Set up from your phone" on the screen, without a tap (TV mode, or from another computer over SSH)
+           touch "$CONFIG/.open-phone-setup" || exit 1
+           if systemctl --user is-active -q opensky.service 2>/dev/null; then
+             echo "Phone setup is opening on the screen. Scan its QR code (or open the address it shows) and type the code."
+           else echo "OpenSky isn't running, so phone setup will open when it starts (opensky start)."; fi ;;
   edit)    "${EDITOR:-nano}" "$CONFIG/opensky.json" && "$0" check && echo "Run 'opensky restart' to see the changes." ;;
   secrets) "${EDITOR:-nano}" "$CONFIG/secrets.json" && "$0" check && echo "Run 'opensky restart' to use them." ;;
   *) cat <<EOF
@@ -108,6 +113,7 @@ opensky — your family screen
   opensky start|stop   show / close the screen
   opensky status       is it running?
   opensky logs [N]     the last N lines of its log (default 80)
+  opensky phone        open "Set up from your phone" on the screen (no tap needed, e.g. on a TV)
   opensky edit         edit settings (config/opensky.json), then check them
   opensky secrets      edit passwords and keys (config/secrets.json)
   opensky check        check the settings files for typos

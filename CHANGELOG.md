@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+- **TV mode: OpenSky on a TV, changed from phones** (`"screen": { "tv": true }`, step by step in docs/tv.md). For a
+  screen nobody touches: no left bar or touch-only buttons, everything 25% bigger for reading across a room, no
+  pointer or on-screen keyboard. Phone setup opens without a tap (straight away the first time, then
+  `opensky phone`), renews its code and closes by itself. "Automatic" sleep uses TV standby over HDMI-CEC when the TV
+  answers. A mouse or keyboard brings the bar and buttons back while it's used.
+- `opensky phone` opens phone setup on the screen from the Pi or over SSH, on any screen.
+
 ## 1.1.0 — 2026-12-01
 - **Add photos to the slideshow from your phone** (#22, thanks @chelming): in phone setup → Photos, tap *Add photos
   from this phone* and pick one or many (JPEG, PNG or WebP, up to 40 MB each). Tap a photo there to delete it; it asks

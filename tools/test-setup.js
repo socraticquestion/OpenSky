@@ -11,6 +11,7 @@ process.env.OPENSKY_DRY_RUN = "1";
 process.env.OPENSKY_SETTINGS = path.join(tmp, "opensky.json");
 process.env.OPENSKY_SECRETS = path.join(tmp, "secrets.json");
 process.env.OPENSKY_WELCOME_FILE = path.join(tmp, ".welcomed");
+process.env.OPENSKY_SETUP_REQUEST = path.join(tmp, ".open-phone-setup");
 // a stand-in for MagicMirror's node_helper
 const origResolve = Module._resolveFilename;
 Module._resolveFilename = function (req, ...a) { return req === "node_helper" ? path.join(tmp, "nh.js") : origResolve.call(this, req, ...a); };
@@ -132,6 +133,17 @@ function burst(n) {
   ok("15 the photo itself can be shown", (await call("GET", `/api/photos/${first.id}`, undefined, as)).status === 200 && (await call("GET", "/api/photos/..%2F..%2Fetc%2Fpasswd", undefined, as)).status === 404);
   r = await call("POST", "/api/photos/delete", { id: first.id }, as);
   ok("16 deleting removes the file", r.status === 200 && fs.readdirSync(pics).length === 0, r.body);
+
+  // 17 `opensky phone`: its request file opens the pairing card on the screen once, and is used up
+  const sent = [];
+  const realSend = h.sendSocketNotification;
+  h.sendSocketNotification = (n, p) => sent.push(n);
+  const none = h.checkOpenRequest();
+  fs.writeFileSync(process.env.OPENSKY_SETUP_REQUEST, "");
+  const opened = h.checkOpenRequest(), again = h.checkOpenRequest();
+  h.sendSocketNotification = realSend;
+  ok("17 opensky phone: the request opens phone setup on the screen once, then it's gone",
+    !none && opened && !again && sent.join() === "OS_SETUP_OPEN" && !fs.existsSync(process.env.OPENSKY_SETUP_REQUEST), sent);
 
   h.stopServer("test over");
   fs.rmSync(tmp, { recursive: true, force: true });

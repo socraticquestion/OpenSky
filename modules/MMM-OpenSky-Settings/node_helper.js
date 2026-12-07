@@ -7,7 +7,7 @@
  * - System: restart OpenSky (systemd user service), check for / install updates, restart / shut down the Pi.
  * OPENSKY_DRY_RUN=1 (the tests): nothing real is touched — no backlight, monitor, audio, updates or power.
  *
- *   OS_SET_INIT → OS_SET_STATE {settings, brightness: {method}, audio, canRestart}
+ *   OS_SET_INIT {tv} → OS_SET_STATE {settings, brightness: {method}, audio, canRestart}   (tv: TV mode, screen.tv)
  *   OS_SET_CHANGE {brightness?, eveningDim?, sleep?, volume?} → OS_SET_STATE
  *   OS_SET_ASLEEP true|false (the screen slept / woke) · OS_SET_STATUS → OS_SET_STATUS {…}
  *   OS_SET_SYSTEM {action: restart-app|update|reboot|shutdown} → OS_SET_SYSTEM_RESULT {action, ok, message}
@@ -112,6 +112,7 @@ module.exports = NodeHelper.create({
   async socketNotificationReceived(n, p) {
     await this.ready;
     if (n === "OS_SET_INIT") {
+      this.tv = !!(p && p.tv);   // TV mode: "auto" sleep = TV standby when the TV answers over HDMI-CEC
       this.applied = null;
       this.applyBrightness();
       this.sendState();
@@ -125,7 +126,7 @@ module.exports = NodeHelper.create({
       if (screen.fakeInput) screen.fakeInput();
     } else if (n === "OS_SET_SCREEN_TEST") {
       // turn the screen off the chosen way for 10 seconds (a touch wakes it sooner)
-      this.testMethod = screen.resolve((p && p.method) || this.settings.screenOff, this.screenAvail);
+      this.testMethod = screen.resolve((p && p.method) || this.settings.screenOff, this.screenAvail, this.tv);
       this.sendSocketNotification("OS_SET_SLEEP_NOW");
       clearTimeout(this.testTimer);
       this.testTimer = setTimeout(() => { if (this.testMethod) this.wake(); }, 10000);
@@ -149,7 +150,7 @@ module.exports = NodeHelper.create({
     this.sendSocketNotification("OS_SET_STATE", {
       settings: this.settings, brightness: { method: this.method }, audio: this.audio,
       canRestart: DRY || !!process.env.INVOCATION_ID,   // running as the systemd service
-      screen: { method: this.settings.screenOff, resolved: screen.resolve(this.settings.screenOff, this.screenAvail || {}), labels: screen.LABELS,
+      screen: { method: this.settings.screenOff, resolved: screen.resolve(this.settings.screenOff, this.screenAvail || {}, this.tv), labels: screen.LABELS,
         available: Object.fromEntries(screen.METHODS.map((m) => [m, m === "auto" || m === "soft" || !!(this.screenAvail || {})[m]])) }
     });
   },
@@ -209,7 +210,7 @@ module.exports = NodeHelper.create({
   /* ---------- screen off / on (lib/screen.js) ---------- */
   async screenOff() {
     const avail = this.screenAvail || {};
-    const m = this.testMethod || screen.resolve(this.settings.screenOff, avail);
+    const m = this.testMethod || screen.resolve(this.settings.screenOff, avail, this.tv);
     this.offMethod = m;
     if (m === "soft") return;   // the page's black cover + brightness 0 (applyBrightness) is all it takes
     await screen.off(m, avail);

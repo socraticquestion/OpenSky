@@ -6,6 +6,8 @@
  *   - opensky.json is read and written whole (a copy of the previous one is kept as opensky.json.bak).
  *   - secrets.json is WRITE-ONLY from the phone: it learns which secrets are set, never their values.
  *   - "Done" restarts OpenSky (when it runs as the opensky service) so the screen shows the new settings.
+ *   - `opensky phone` on the Pi leaves a request file (config/.open-phone-setup): the card opens on the screen without a
+ *     tap (TV mode, or over SSH). Only someone who can write to the config folder can ask; the pairing code still applies.
  * OPENSKY_DRY_RUN=1 (tests): nothing is restarted.
  *
  * Screen ↔ helper:  OS_SETUP_INIT → OS_SETUP_WELCOME {show}   OS_SETUP_START → OS_SETUP_READY {urls, code, expiresAt}
@@ -36,6 +38,7 @@ const MM_CONFIG = path.join(global.root_path || process.cwd(), "config");
 const SETTINGS = process.env.OPENSKY_SETTINGS || path.join(MM_CONFIG, "opensky.json");
 const SECRETS = process.env.OPENSKY_SECRETS || path.join(path.dirname(SETTINGS), "secrets.json");
 const WELCOMED = process.env.OPENSKY_WELCOME_FILE || path.join(path.dirname(SETTINGS), ".welcomed");
+const OPEN_REQUEST = process.env.OPENSKY_SETUP_REQUEST || path.join(path.dirname(SETTINGS), ".open-phone-setup");
 const EXAMPLE = path.join(__dirname, "..", "..", "config", "opensky.example.json");
 const PHONE = path.join(__dirname, "phone");
 const STATIC = {
@@ -110,7 +113,12 @@ module.exports = NodeHelper.create({
   },
 
   socketNotificationReceived(n) {
-    if (n === "OS_SETUP_INIT") this.sendSocketNotification("OS_SETUP_WELCOME", { show: !fs.existsSync(WELCOMED) });
+    if (n === "OS_SETUP_INIT") {
+      this.sendSocketNotification("OS_SETUP_WELCOME", { show: !fs.existsSync(WELCOMED) });
+      // `opensky phone`: looked for once the screen is listening (a request made while OpenSky was stopped counts too)
+      if (!this.requestTimer) { this.requestTimer = setInterval(() => this.checkOpenRequest(), 2000); this.requestTimer.unref(); }
+      this.checkOpenRequest();
+    }
     else if (n === "OS_SETUP_START") this.startServer();
     else if (n === "OS_SETUP_NEWCODE") { this.newCode(); this.ready(); }
     else if (n === "OS_SETUP_STOP") {
@@ -120,6 +128,15 @@ module.exports = NodeHelper.create({
       if (this.server && this.sessions.size) return console.log("[OpenSky] phone setup: card closed on the screen; the connected phone can still finish");
       this.stopServer("closed on the screen");
     }
+  },
+
+  // `opensky phone` asked for the pairing card: open it on the screen (the request is used up)
+  checkOpenRequest() {
+    if (!fs.existsSync(OPEN_REQUEST)) return false;
+    try { fs.rmSync(OPEN_REQUEST, { force: true }); } catch (e) { return false; }   // can't remove it: don't open it every 2 s
+    console.log("[OpenSky] phone setup: opened from the Pi (opensky phone)");
+    this.sendSocketNotification("OS_SETUP_OPEN");
+    return true;
   },
 
   /* ---------------- pairing ---------------- */

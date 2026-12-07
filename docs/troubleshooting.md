@@ -56,8 +56,8 @@ The screen didn't accept brightness commands, so OpenSky dims the picture instea
 ## The phone can't open the setup page
 - The phone must be on the **same Wi-Fi** as the screen (not mobile data, not a guest network that keeps devices apart).
 - Type the address exactly as the screen shows it, starting with `http://` (not https).
-- "That code has expired": tap **New code** on the screen. After 5 wrong codes there's a 1-minute pause.
-- The page closes by itself after 30 quiet minutes — open it again from Settings.
+- "That code has expired": tap **New code** on the screen (in TV mode a new code comes by itself). After 5 wrong codes there's a 1-minute pause.
+- The page closes by itself after 30 quiet minutes — open it again from Settings, or run `opensky phone` on the Pi.
 - **The page doesn't load at all, or saving says "Can't reach the screen" / "Load failed"** (and you can't reach the Pi
   from a computer either): the Pi's Wi-Fi power saving can make it miss phones and computers. The installer offers to
   turn it off; to do it by hand, run `sudo iw dev wlan0 set power_save off` and then `sudo nmcli radio wifi off && sudo nmcli radio wifi on`

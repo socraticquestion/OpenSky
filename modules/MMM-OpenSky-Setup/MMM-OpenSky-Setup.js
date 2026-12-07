@@ -3,8 +3,16 @@
  * - Settings → "Set up from your phone" (OPENSKY_SETUP_OPEN): a card with a QR code, the address and a 6-digit
  *   pairing code. It follows along: phone connected → saved → done, then closes. The web server behind it
  *   (node helper) only runs while this card is open, or while a paired phone is still busy with it.
+ * - `opensky phone` on the Pi (OS_SETUP_OPEN from the node helper): the same card, without a tap; a sleeping screen wakes.
+ * - TV mode (opensky.json → screen.tv), where nobody can tap: the first start goes straight to the pairing card, an
+ *   expired code is replaced by itself, and the card closes by itself when setup stops.
  */
 Module.register("MMM-OpenSky-Setup", {
+  defaults: {
+    tv: false,                 // opensky.json → screen.tv
+    tvCloseSeconds: 10         // TV mode: how long "Setup has closed" stays on the screen
+  },
+
   getStyles() { return ["MMM-OpenSky-Setup.css"]; },
   getScripts() { return ["modules/opensky-lib/client/vendor/qrcode.js"]; },
 
@@ -23,7 +31,14 @@ Module.register("MMM-OpenSky-Setup", {
   },
 
   socketNotificationReceived(n, p) {
-    if (n === "OS_SETUP_WELCOME" && p && p.show && !this.mode) { this.mode = "welcome"; this.render(); }
+    if (n === "OS_SETUP_WELCOME" && p && p.show && !this.mode) {
+      if (this.config.tv) this.openPair();   // nobody can tap "Set up on my phone" on a TV
+      else { this.mode = "welcome"; this.render(); }
+    }
+    else if (n === "OS_SETUP_OPEN") {        // `opensky phone` on the Pi
+      this.sendNotification("OPENSKY_WAKE");
+      this.openPair();
+    }
     else if (n === "OS_SETUP_READY") { this.info = p; if (this.status === "error" || this.status === "closed") this.status = "waiting"; if (this.mode === "pair") this.render(); }
     else if (n === "OS_SETUP_PAIRED") { this.status = "paired"; this.renderStatus(); }
     else if (n === "OS_SETUP_SAVED") { this.status = "saved"; this.renderStatus(); }
@@ -34,6 +49,8 @@ Module.register("MMM-OpenSky-Setup", {
       this.errorText = p.reason;
       this.renderStatus();
       if (finished) setTimeout(() => this.close(false), 4000);
+      // TV mode: nobody can tap Close — the card goes by itself (unless it was opened again meanwhile)
+      else if (this.config.tv) setTimeout(() => { if (this.mode === "pair" && (this.status === "closed" || this.status === "error")) this.close(false); }, this.config.tvCloseSeconds * 1000);
     }
   },
 
@@ -143,6 +160,11 @@ Module.register("MMM-OpenSky-Setup", {
     const el = this.host && this.host.querySelector(".osu-expiry");
     if (!el || !this.info) return;
     const s = Math.max(0, Math.round((this.info.expiresAt - Date.now()) / 1000));
+    // TV mode: nobody can tap New code — an expired code is replaced by itself (once per code)
+    if (this.config.tv && s === 0 && this.status === "waiting" && this.renewedFor !== this.info.expiresAt) {
+      this.renewedFor = this.info.expiresAt;
+      this.sendSocketNotification("OS_SETUP_NEWCODE");
+    }
     el.textContent = this.status !== "waiting" ? "" : s > 0 ? `The code works for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "This code has expired — tap New code";
   }
 });

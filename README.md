@@ -3,6 +3,7 @@
 
 A friendly family wall calendar and home dashboard for a Raspberry Pi touchscreen — the week ahead, shared lists,
 timers, photos, weather and smart-home controls on one screen. Built on [MagicMirror²](https://magicmirror.builders/).
+No touchscreen? **TV mode** turns any TV into the family calendar, changed from phones ([docs/tv.md](docs/tv.md)).
 
 > **v1.0** — what's in it: [CHANGELOG.md](CHANGELOG.md). Where it's heading: [PLAN.md](PLAN.md).
 
@@ -37,7 +38,7 @@ On a Raspberry Pi 4/5 with Raspberry Pi OS (64-bit, desktop) and a touchscreen:
 ```bash
 git clone https://github.com/CosmoJM/OpenSky.git ~/OpenSky && cd ~/OpenSky && ./install.sh
 ```
-Step by step: [docs/install.md](docs/install.md) · settings: [docs/configure.md](docs/configure.md) ·
+Step by step: [docs/install.md](docs/install.md) · on a TV: [docs/tv.md](docs/tv.md) · settings: [docs/configure.md](docs/configure.md) ·
 Google Calendar with editing: [docs/google-calendar.md](docs/google-calendar.md) ·
 help: [docs/troubleshooting.md](docs/troubleshooting.md)
 

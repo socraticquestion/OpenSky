@@ -8,7 +8,8 @@
  */
 Module.register("MMM-OpenSky-Settings", {
   defaults: {
-    resleepMinutes: 3     // at night, back to sleep after this long without a touch
+    resleepMinutes: 3,    // at night, back to sleep after this long without a touch
+    tv: false             // opensky.json → screen.tv (TV mode): "Automatic" sleep uses TV standby when the TV answers
   },
 
   getStyles() { return ["MMM-OpenSky-Settings.css"]; },
@@ -18,7 +19,7 @@ Module.register("MMM-OpenSky-Settings", {
     this.state = null;
     this.status = null;
     this.confirming = null;
-    this.sendSocketNotification("OS_SET_INIT");
+    this.sendSocketNotification("OS_SET_INIT", { tv: !!this.config.tv });
     setInterval(() => this.checkSchedule(), 30 * 1000);
   },
 

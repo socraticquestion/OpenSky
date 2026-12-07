@@ -16,6 +16,7 @@ config/lists.json*
 config/device.json*
 config/wordgame.json*
 config/backup-status.json
+config/.open-phone-setup
 config/*.damaged-*
 __pycache__/
 *.log
