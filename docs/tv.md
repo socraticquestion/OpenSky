@@ -15,6 +15,8 @@ What TV mode changes:
   pairing code is replaced by itself, and the card goes away by itself.
 - **Real TV standby at night:** "Automatic" sleep turns the TV off over HDMI-CEC when the TV answers, instead of
   just showing black.
+- **Photos take turns with Home.** The photo frame normally waits for a touch to end; on a TV it gives the screen back
+  to Home after a minute, so the TV shows Home for 10 minutes, then your photos for a minute, and so on.
 - Plug in a **mouse or keyboard** and move it: the bar and buttons come back (the screen's own Settings too) until
   it's left alone for 20 seconds.
 
@@ -107,12 +109,30 @@ The night schedule is a setting on the screen itself. Two ways to set it without
   ```
   Save, then `opensky restart`.
 
+## Optional: a QR code always on the TV
+So that nobody needs `opensky phone` to add photos or change something, the TV can show the phone page's QR code and
+its pairing code in the bottom-right corner all the time: phone setup → **Extras** → **QR code always on the screen**,
+then **Finish**. (Or `"setup": { "alwaysOn": true }` with `opensky edit`.) Scan it, type the code next to it, done.
+
+**Anyone who can see the TV can then open phone setup**, so a visiting friend could change settings or add photos.
+Some things still need the pairing card that `opensky phone` (or Settings on the screen) opens, so your passwords
+never leave the Pi through the corner code:
+- downloading a backup **with passwords**, switching on passwords in automatic backups, and restoring a backup
+- setting up or changing **Home Assistant, iCloud / CalDAV and Immich** accounts (a changed server address would get
+  their saved password)
+
+The code changes every 10 minutes. Someone on your Wi-Fi guessing codes gets 15 tries an hour; then pairing pauses for
+an hour, and the corner says until when.
+
+Photo frame timing: `"photos": { "frameMinutes": 10, "frameSeconds": 60 }` (Home for 10 minutes, photos for 60
+seconds; `frameMinutes: 0` turns the photo frame off).
+
 ## Everyday
 | To… | Do this |
 |---|---|
 | Add or change an event | The Google Calendar app (or your calendar app) on your phone |
 | Add groceries, tick off chores | The Todoist app |
-| Add photos, change settings | Run `opensky phone` (over SSH, or from an SSH app on your phone), then scan the QR code on the TV |
+| Add photos, change settings | Scan the QR code in the TV's corner (when it's always on), or run `opensky phone` (over SSH, or from an SSH app on your phone) and scan the QR code on the TV |
 | Make text bigger or smaller | `opensky edit` → `"look": { "scale": 1.3 }` (TV mode's own size is 1.25; above about 1.35 things start to get cut off), then `opensky restart` |
 | Use the screen's own buttons for a while | Plug in a mouse and move it |
 | Go back to touchscreen behavior | `opensky edit` → `"screen": { "tv": false }`, then `opensky restart` |
@@ -138,7 +158,8 @@ next to the power plug; the other one is `HDMI-A-2`.) OpenSky fits itself into w
 - If the TV never answers, **Black screen + dim** still works; the TV just stays on, showing black.
 
 ### The phone setup card isn't on the TV
-Run `opensky phone`. The card closes by itself after 30 minutes without a phone, and after **Finish**.
+Run `opensky phone`. The card closes by itself after 30 minutes without a phone, and after **Finish**. Or turn on
+the [QR code that's always on the TV](#optional-a-qr-code-always-on-the-tv).
 
 ### Everything else
 [troubleshooting.md](troubleshooting.md) covers calendars, lists, photos and the phone page.

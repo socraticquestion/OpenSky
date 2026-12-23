@@ -7,6 +7,13 @@
   `opensky phone`), renews its code and closes by itself. "Automatic" sleep uses TV standby over HDMI-CEC when the TV
   answers. A mouse or keyboard brings the bar and buttons back while it's used.
 - `opensky phone` opens phone setup on the screen from the Pi or over SSH, on any screen.
+- **A QR code always on the screen** (phone setup → Extras, or `"setup": { "alwaysOn": true }`): the phone page's QR code
+  and pairing code stay in the bottom-right corner, so anyone who can see the screen can open phone setup without
+  Settings or `opensky phone`. The code changes every 10 minutes; 15 wrong codes in an hour pause pairing for an hour.
+  A phone paired that way can't take passwords out (backups with passwords, restoring, or pointing Home Assistant,
+  iCloud / CalDAV or Immich at another server); the pairing card still can.
+- TV mode with OpenSky 2's photo frame: the frame gives the screen back to Home after `photos.frameSeconds` (60), so
+  the TV takes turns instead of staying on photos.
 
 ## 2.4.0 — 2026-12-23
 - **Pick your public holidays** (#33): Settings on the screen and phone setup → Calendars list every country Nager.Date

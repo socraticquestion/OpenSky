@@ -341,7 +341,8 @@ const header = s.header || {};
 // Modules shown on every page
 const fixed = [
   { module: "MMM-OpenSky-Settings", config: { tv } },
-  { module: "MMM-OpenSky-Setup", config: { tv } },
+  // setup.alwaysOn: the QR code and pairing code always in a corner (anyone who can see the screen can open phone setup)
+  { module: "MMM-OpenSky-Setup", config: { tv, alwaysOn: !!(s.setup && s.setup.alwaysOn === true) } },
   // (TV mode: a real keyboard, if any — the on-screen one only when keyboard.enabled is true)
   ...((s.keyboard && s.keyboard.enabled === false) || (tv && !(s.keyboard && s.keyboard.enabled === true)) ? [] : [{ module: "MMM-OpenSky-Keyboard", config: { layout: (s.keyboard && s.keyboard.layout) || "en" } }]),
   ...(familyLists.length ? [{ module: "MMM-OpenSky-Lists", config: { lists: familyLists, refreshMinutes: listSettings.refreshMinutes || 2 } }] : []),
@@ -386,7 +387,9 @@ const fixed = [
       lat: Number.isFinite(s.location && s.location.latitude) ? s.location.latitude : null,
       lon: Number.isFinite(s.location && s.location.longitude) ? s.location.longitude : null,
       scale: (s.look && s.look.scale) || "auto",
-      tv
+      tv,
+      // TV mode: how long the photo frame stays before Home comes back (photos.frameSeconds, 10 s – 1 hour)
+      tvFrameSeconds: Number.isFinite(Number(s.photos && s.photos.frameSeconds)) && Number(s.photos.frameSeconds) > 0 ? Math.max(10, Math.min(3600, Math.round(Number(s.photos.frameSeconds)))) : 60
     }
   }
 ];

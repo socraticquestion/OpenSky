@@ -84,7 +84,9 @@ and list apps, and the phone page). No left bar or touch-only buttons, everythin
 keyboard (unless `"keyboard": { "enabled": true }`), phone setup without a tap (`opensky phone`), and "Automatic" sleep
 uses TV standby over HDMI-CEC when the TV answers. Moving a mouse or pressing a key brings the bar and buttons back
 for 20 seconds. `look.scale` still works: a number replaces TV mode's own size (about 1.35 is the most before things
-get cut off). The whole setup, step by step: [tv.md](tv.md).
+get cut off). The photo frame (which normally waits for a touch) ends by itself after `photos.frameSeconds`
+(default 60), so a TV shows Home for `photos.frameMinutes`, then the photos. The whole setup, step by step:
+[tv.md](tv.md).
 
 ## Pages
 ```json
@@ -426,6 +428,13 @@ The port the phone page uses while setup is open (only then). Change it if somet
 
 `opensky phone` (on the Pi, or over SSH) opens phone setup on the screen without a tap. Handy on a TV, or when the
 screen is out of reach.
+
+**A QR code always on the screen:** `"setup": { "alwaysOn": true }` (phone setup → Extras → *QR code always on the
+screen*). The QR code and pairing code stay in the bottom-right corner, so anyone who can see the screen can open phone
+setup (the code changes every 10 minutes; 15 wrong codes in an hour pause pairing for an hour). A phone paired that way
+can change settings and photos, but can't download a backup with passwords, switch on passwords in automatic backups,
+restore a backup, or set up Home Assistant, iCloud / CalDAV or Immich accounts: those need the pairing card
+(Settings → Set up from your phone, or `opensky phone`).
 
 ## Automatic backups
 ```json

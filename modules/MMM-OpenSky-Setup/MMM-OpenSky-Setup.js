@@ -6,11 +6,15 @@
  * - `opensky phone` on the Pi (OS_SETUP_OPEN from the node helper): the same card, without a tap; a sleeping screen wakes.
  * - TV mode (opensky.json → screen.tv), where nobody can tap: the first start goes straight to the pairing card, an
  *   expired code is replaced by itself, and the card closes by itself when setup stops.
+ * - Always on (opensky.json → setup.alwaysOn): the QR code and the current pairing code stay in the bottom-right
+ *   corner of every page, so anyone who can see the screen can open phone setup (the node helper keeps the server
+ *   running and changes the code every 10 minutes). Hidden while the pairing card is open.
  */
 Module.register("MMM-OpenSky-Setup", {
   defaults: {
     tv: false,                 // opensky.json → screen.tv
-    tvCloseSeconds: 10         // TV mode: how long "Setup has closed" stays on the screen
+    tvCloseSeconds: 10,        // TV mode: how long "Setup has closed" stays on the screen
+    alwaysOn: false            // opensky.json → setup.alwaysOn: the QR code and pairing code always in a corner
   },
 
   getStyles() { return ["MMM-OpenSky-Setup.css"]; },
@@ -20,7 +24,8 @@ Module.register("MMM-OpenSky-Setup", {
     this.mode = null;          // null | "welcome" | "pair"
     this.info = null;          // { urls, code, expiresAt }
     this.status = "waiting";   // waiting | paired | saved | closed | error
-    this.sendSocketNotification("OS_SETUP_INIT");
+    this.serverUp = false;     // always on: the phone page can be reached (the corner shows)
+    this.sendSocketNotification("OS_SETUP_INIT", { alwaysOn: !!this.config.alwaysOn });
     setInterval(() => this.tick(), 1000);
   },
 
@@ -39,10 +44,12 @@ Module.register("MMM-OpenSky-Setup", {
       this.sendNotification("OPENSKY_WAKE");
       this.openPair();
     }
-    else if (n === "OS_SETUP_READY") { this.info = p; if (this.status === "error" || this.status === "closed") this.status = "waiting"; if (this.mode === "pair") this.render(); }
+    else if (n === "OS_SETUP_READY") { this.info = p; this.serverUp = true; if (this.status === "error" || this.status === "closed") this.status = "waiting"; if (this.mode === "pair") this.render(); this.renderCorner(); }
     else if (n === "OS_SETUP_PAIRED") { this.status = "paired"; this.renderStatus(); }
     else if (n === "OS_SETUP_SAVED") { this.status = "saved"; this.renderStatus(); }
     else if (n === "OS_SETUP_STOPPED") {
+      this.serverUp = false;
+      this.renderCorner();
       if (this.mode !== "pair") return;
       const finished = /finished/.test(p.reason || "");
       this.status = finished ? "done" : /busy|start/i.test(p.reason || "") ? "error" : "closed";
@@ -59,6 +66,7 @@ Module.register("MMM-OpenSky-Setup", {
     this.status = "waiting";
     this.info = null;
     this.render();
+    this.renderCorner();
     this.sendSocketNotification("OS_SETUP_START");
   },
 
@@ -66,6 +74,33 @@ Module.register("MMM-OpenSky-Setup", {
     if (stop) this.sendSocketNotification("OS_SETUP_STOP");
     this.mode = null;
     if (this.host) this.host.innerHTML = "";
+    this.renderCorner();
+  },
+
+  // Always on: the QR code and pairing code in the bottom-right corner (not while the pairing card is open)
+  renderCorner() {
+    if (!this.config.alwaysOn) return;
+    if (!this.corner) {
+      this.corner = document.createElement("div");
+      this.corner.className = "osu-corner";
+      this.corner.setAttribute("aria-label", "Change from your phone: scan the code");
+      document.body.appendChild(this.corner);
+    }
+    const info = this.info;
+    const show = !!(info && info.urls && info.urls.length && this.serverUp && this.mode !== "pair");
+    this.corner.hidden = !show;
+    if (!show) { this.cornerKey = null; return; }
+    const paused = info.pausedUntil > Date.now();
+    const key = JSON.stringify([info.urls[0], info.code, paused]);
+    if (key === this.cornerKey) return;
+    this.cornerKey = key;
+    this.corner.innerHTML = `<div class="osu-corner-qr">${this.qr(info.urls[0])}</div>
+      <div class="osu-corner-text"><b>Change from your phone</b>${paused ? `<span class="osu-corner-paused"></span>` : `<span class="osu-corner-code"></span>`}<small></small></div>`;
+    if (paused) {
+      const at = new Date(info.pausedUntil).toLocaleTimeString((typeof config !== "undefined" && config.locale) || "en-US", { hour: "numeric", minute: "2-digit" });
+      this.corner.querySelector(".osu-corner-paused").textContent = `Paused until ${at}`;
+    } else this.corner.querySelector(".osu-corner-code").textContent = `${info.code.slice(0, 3)} ${info.code.slice(3)}`;
+    this.corner.querySelector("small").textContent = `Same Wi-Fi · ${info.urls[0].replace(/^http:\/\//, "")}`;
   },
 
   /* ---------------- drawing ---------------- */
@@ -157,6 +192,8 @@ Module.register("MMM-OpenSky-Setup", {
   },
 
   tick() {
+    // always on: a pause for wrong codes has ended → the code shows again
+    if (this.info && this.info.pausedUntil && Date.now() > this.info.pausedUntil) { this.info.pausedUntil = 0; this.renderCorner(); }
     const el = this.host && this.host.querySelector(".osu-expiry");
     if (!el || !this.info) return;
     const s = Math.max(0, Math.round((this.info.expiresAt - Date.now()) / 1000));

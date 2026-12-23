@@ -152,5 +152,15 @@ ok("21 TV mode: Automatic sleep = TV standby when the TV answers; no answer → 
   scr.resolve("auto", tvAvail) === "soft" && scr.resolve("auto", { ...tvAvail, backlight: "/x" }, true) === "backlight" &&
   scr.resolve("output", tvAvail, true) === "output");
 
+// always-on QR code (setup.alwaysOn) and TV mode's turns between Home and the photo frame (photos.frameSeconds)
+const alwaysOf = (st) => mod(build(st), "MMM-OpenSky-Setup").config.alwaysOn;
+ok("22 setup.alwaysOn reaches phone setup; off unless exactly true",
+  alwaysOf({ setup: { alwaysOn: true } }) === true && alwaysOf({}) === false && alwaysOf({ setup: { alwaysOn: "yes" } }) === false);
+const frameOf = (st) => mod(build(st), "MMM-OpenSky-Sidebar").config.tvFrameSeconds;
+ok("23 TV mode: the photo frame gives Home back after photos.frameSeconds (60 by default, 10 s to an hour)",
+  frameOf({}) === 60 && frameOf({ photos: { frameSeconds: 90 } }) === 90 && frameOf({ photos: { frameSeconds: 2 } }) === 10 &&
+  frameOf({ photos: { frameSeconds: 99999 } }) === 3600 && frameOf({ photos: { frameSeconds: "x" } }) === 60,
+  [frameOf({}), frameOf({ photos: { frameSeconds: 2 } })]);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`SUMMARY pass=${passed} fail=${failed}`);

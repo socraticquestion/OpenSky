@@ -6,7 +6,8 @@
  *   otherwise it shows a black "soft sleep" cover that the next touch removes. Works on any screen.
  * - Auto-return: after `idleReturnMinutes` without a touch, popups close, views reset and it goes back to the
  *   first page (not while a timer is running or ringing on the Timer page). 0 = off.
- * - TV mode (opensky.json → screen.tv): a screen nobody touches. <html> gets the class `os-tv` and css/opensky.css
+ * - TV mode (opensky.json → screen.tv): a screen nobody touches. The photo frame ends by itself after tvFrameSeconds
+ *   (photos.frameSeconds), so the TV takes turns: Home for photos.frameMinutes, then the photos. <html> gets the class `os-tv` and css/opensky.css
  *   hides this strip, the touch-only buttons and the pointer; text is `tvZoom` times bigger. A mouse or keyboard
  *   used for a moment brings them all back (`os-tv-awake`) until `tvAwakeSeconds` after the last move or key.
  *
@@ -31,6 +32,7 @@ Module.register("MMM-OpenSky-Sidebar", {
     tv: false,                   // opensky.json → screen.tv (TV mode)
     tvZoom: 1.25,                // TV mode with scale "auto": this much bigger than "fit", for reading across a room
     tvAwakeSeconds: 20,          // TV mode: how long the bar, buttons and pointer stay after the last mouse move or key
+    tvFrameSeconds: 60,          // TV mode: the photo frame (nobody can touch it away) gives the screen back to Home after this
     ui: { width: 92, gap: 8, tile: 76, icon: 28, font: 12 }
   },
 
@@ -146,6 +148,9 @@ Module.register("MMM-OpenSky-Sidebar", {
     } else if (n === "OPENSKY_FRAME_STATE" && payload) {
       this.frameOn = !!payload.on;
       if (!this.frameOn) { this.lastActivity = Date.now(); this.idleHandled = false; }
+      // TV mode: nobody can touch the photo frame away, so it ends by itself; frameMinutes later it comes again
+      clearTimeout(this.tvFrameTimer);
+      if (this.config.tv && this.frameOn) this.tvFrameTimer = setTimeout(() => this.sendNotification("OPENSKY_FRAME_CLOSE"), this.config.tvFrameSeconds * 1000);
     } else if (n === "OPENSKY_LOOK" && payload) {   // Settings changed it (works at once)
       this.theme = ["dark", "auto"].includes(payload.theme) ? payload.theme : "light";
       this.applyTheme();

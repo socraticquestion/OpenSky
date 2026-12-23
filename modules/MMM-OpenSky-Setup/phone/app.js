@@ -1005,7 +1005,11 @@
       ...musicFields(),
       field("Weather from", seg([["open-meteo", "Open-Meteo (free)"], ["openweathermap", "OpenWeatherMap"]], w.provider || "open-meteo", (v) => { w.provider = v; change(); drawWeather(v); })),
       weatherKey,
-      field("Forecast on Home", seg([["high", "High"], ["both", "High and low"]], w.showLow ? "both" : "high", (v) => { w.showLow = v === "both"; change(); })));
+      field("Forecast on Home", seg([["high", "High"], ["both", "High and low"]], w.showLow ? "both" : "high", (v) => { w.showLow = v === "both"; change(); })),
+      // always on: the QR code and pairing code stay in a corner of the screen (setup.alwaysOn)
+      el("div", { class: "line top" }, el("span", {}, el("b", {}, "QR code always on the screen"),
+        el("small", {}, "Anyone who can see the screen can open this page with it, without Settings or opensky phone. Passwords can't be taken out that way.")),
+        toggle(!!(S.setup && S.setup.alwaysOn), (v) => { S.setup = S.setup || {}; if (v) S.setup.alwaysOn = true; else delete S.setup.alwaysOn; change(); }, "QR code always on the screen")));
   }
 
   // Music page: this screen as a speaker (the add-on: name, AirPlay / Spotify) and other speakers to control
@@ -1080,8 +1084,8 @@
         el("div", { class: "two" },
           field("Time", select([["01:00", "1 AM"], ["02:00", "2 AM"], ["03:00", "3 AM"], ["04:00", "4 AM"], ["05:00", "5 AM"]], S.backup.time || "03:00", (v) => { S.backup.time = v; change(); })),
           field("Keep", select([[7, "7 backups"], [14, "14 backups"], [30, "30 backups"], [90, "90 backups"]], Number(S.backup.keep) || 14, (v) => { S.backup.keep = Number(v); change(); }))),
-        el("div", { class: "line top" }, el("span", {}, el("b", {}, "Include passwords & keys"), el("small", {}, "A complete copy; keep that place private")),
-          toggle(!!S.backup.includeSecrets, (v) => { S.backup.includeSecrets = v; change(); }, "Include passwords in automatic backups")),
+        ...(info.limited ? [] : [el("div", { class: "line top" }, el("span", {}, el("b", {}, "Include passwords & keys"), el("small", {}, "A complete copy; keep that place private")),
+          toggle(!!S.backup.includeSecrets, (v) => { S.backup.includeSecrets = v; change(); }, "Include passwords in automatic backups"))]),
         el("p", { class: `hint${st && st.ok === false ? " bad" : ""}` }, last),
         el("button", { type: "button", class: "btn block", onclick: async (e) => {
           if (dirty) return toast("Save first, then back up", "bad");
@@ -1093,12 +1097,14 @@
     auto.append(el("p", { class: "hint" }, "Looking for places to back up to…"));
     api("GET", "/api/backup/places").then((d) => drawAuto(d.places, d.status), (e) => auto.replaceChildren(el("p", { class: "hint bad" }, e.message)));
 
+    // paired from the QR code that's always on the screen: no passwords out, no restoring (the Pi refuses them too)
+    const limitedNote = el("p", { class: "hint" }, "Opened with the QR code that's always on the screen, so passwords and restoring aren't here. For those, open phone setup from the screen's Settings, or run opensky phone on the Pi.");
     return section("backup", "backup", "Backup", "Keep a copy of this screen's setup — handy for a new SD card or a new Pi",
       el("h4", { class: "sub-title" }, "Download a copy"),
-      el("div", { class: "line top" }, el("span", {}, el("b", {}, "Include passwords & keys"), el("small", {}, "Keep that file somewhere private")),
+      info.limited ? limitedNote : el("div", { class: "line top" }, el("span", {}, el("b", {}, "Include passwords & keys"), el("small", {}, "Keep that file somewhere private")),
         toggle(false, (v) => { link.setAttribute("href", v ? "/api/backup?secrets=1" : "/api/backup"); }, "Include passwords")),
       link,
-      el("button", { type: "button", class: "btn block", onclick: () => file.click() }, "Restore from a backup"), file, auto);
+      info.limited ? null : el("button", { type: "button", class: "btn block", onclick: () => file.click() }, "Restore from a backup"), info.limited ? null : file, auto);
   }
 
   /* ---------------- start ---------------- */

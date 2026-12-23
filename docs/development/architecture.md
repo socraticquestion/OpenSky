@@ -62,6 +62,12 @@ device ("TV") flow for calendar scopes and blocks sign-in in embedded browsers �
 The node helper runs a plain `http` server on 0.0.0.0:`setup.port` (8090) **only while the pairing card is open**
 (stops after 30 quiet minutes or Finish). Pairing: 6-digit code (crypto.randomInt, 10 min, timing-safe compare,
 5 wrong → 60 s pause, 15 → new code + pause; checked once the code has arrived; only a paired phone keeps setup open) → random 256-bit session cookie (HttpOnly, SameSite=Strict, in memory only).
+**Always on** (`setup.alwaysOn`): the server starts with OpenSky and never stops for quiet; the screen shows the QR
+and code in a corner (`.osu-corner`); the code rotates every 10 min; 15 wrong codes in an hour → no pairing for an hour
+(`pauseUntil`, shown on the corner). Phones paired while the pairing card isn't open are *limited* (`this.limited`):
+no `/api/backup?secrets=1`, no switching on `backup.includeSecrets`, no `/api/restore`, no changing
+`homeassistant.*` / `calendar.caldav.*` / `photos.immich.*` secrets or the Immich URL (a new address would receive the
+saved password). `/api/state` tells the phone (`limited`).
 `opensky phone` opens the card without a tap: it leaves `config/.open-phone-setup`, which the node helper picks up
 (every 2 s, once the screen has said hello) and removes, then tells the screen `OS_SETUP_OPEN`. TV mode (`screen.tv`)
 skips the welcome card, renews an expired code and closes a stopped card by itself.

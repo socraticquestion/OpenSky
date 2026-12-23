@@ -62,3 +62,14 @@
 .osu-btn { min-height: 58px; padding: 0 28px; border: 0; border-radius: 999px; background: #f3f4f6; color: #374151; font: inherit; font-size: 19px; font-weight: 700; cursor: pointer; }
 .osu-primary { background: var(--os-accent); color: #fff; box-shadow: 0 8px 20px color-mix(in srgb, var(--os-accent) 30%, transparent); }
 .osu-x { position: absolute; top: 18px; right: 18px; width: 52px; height: 52px; border: 0; border-radius: 50%; background: #f3f4f6; color: #4b5563; font-size: 30px; line-height: 1; cursor: pointer; }
+
+/* always on (opensky.json → setup.alwaysOn): the QR code and pairing code in the bottom-right corner of every page.
+   Under the photo frame, popups and the sleep cover; never catches a tap. */
+.osu-corner { position: fixed; right: 24px; bottom: 22px; z-index: 950; display: flex; align-items: center; gap: 14px; padding: 12px 20px 12px 12px; border-radius: 20px; background: rgba(255, 255, 255, .96); color: #1f2937; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); pointer-events: none; }
+.osu-corner-qr { flex: none; width: 112px; height: 112px; }
+.osu-corner-qr svg { display: block; width: 100%; height: 100%; }
+.osu-corner-text { display: flex; flex-direction: column; gap: 2px; }
+.osu-corner-text b { font-size: 17px; font-weight: 700; color: #374151; }
+.osu-corner-code { font-size: 36px; font-weight: 800; letter-spacing: .06em; color: var(--os-accent-dark); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.osu-corner-paused { max-width: 200px; font-size: 17px; font-weight: 700; color: #b4432f; }
+.osu-corner-text small { font-size: 14px; color: #6b7280; white-space: nowrap; }

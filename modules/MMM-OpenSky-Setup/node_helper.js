@@ -8,9 +8,17 @@
  *   - "Done" restarts OpenSky (when it runs as the opensky service) so the screen shows the new settings.
  *   - `opensky phone` on the Pi leaves a request file (config/.open-phone-setup): the card opens on the screen without a
  *     tap (TV mode, or over SSH). Only someone who can write to the config folder can ask; the pairing code still applies.
+ *   - Always on (opensky.json → setup.alwaysOn): the server runs from the start and never stops for quiet; the screen
+ *     shows the QR code and the pairing code in a corner all the time, so anyone who can see the screen can pair. The
+ *     code changes every 10 minutes. A phone paired that way (not while the pairing card was open) is "limited": it
+ *     can change settings, but can't download a backup with passwords, switch on passwords in automatic backups,
+ *     restore a backup, or change an account whose password goes to an address it could change (Home Assistant,
+ *     iCloud / CalDAV, Immich): pointed at another server, the Pi would send that password there.
+ *     Wrong codes: besides the usual pauses, 15 in an hour pause pairing for an hour (anyone on the Wi-Fi can try).
  * OPENSKY_DRY_RUN=1 (tests): nothing is restarted.
  *
- * Screen ↔ helper:  OS_SETUP_INIT → OS_SETUP_WELCOME {show}   OS_SETUP_START → OS_SETUP_READY {urls, code, expiresAt}
+ * Screen ↔ helper:  OS_SETUP_INIT {alwaysOn} → OS_SETUP_WELCOME {show} (+ OS_SETUP_READY when always on)
+ *   OS_SETUP_START → OS_SETUP_READY {urls, code, expiresAt, alwaysOn, pausedUntil}
  *   OS_SETUP_NEWCODE → OS_SETUP_READY   OS_SETUP_STOP   → events OS_SETUP_PAIRED, OS_SETUP_SAVED, OS_SETUP_STOPPED {reason}
  * Phone ↔ server (JSON; POSTs need the header "X-OpenSky: 1"):
  *   POST /api/pair {code} · GET /api/state · POST /api/save {settings, secrets} · GET /api/geocode?q= · POST /api/done
@@ -61,6 +69,10 @@ const STATIC = {
   "/apple-touch-icon.png": [path.join("..", "..", "..", "lib", "client", "assets", "opensky-touch-icon.png"), "image/png"]
 };
 const CODE_MINUTES = 10, IDLE_MINUTES = 30;
+const ALWAYS_WRONG_PER_HOUR = 15, ALWAYS_PAUSE_MINUTES = 60;   // always-on pairing: wrong codes allowed in an hour, then a pause
+// accounts whose address could be changed to send their saved password elsewhere: not from a limited (corner) phone
+const ADDRESS_SECRETS = [/^homeassistant(\.|$)/, /^calendar\.caldav\./, /^photos\.immich\./];
+const LIMITED_NO = "can't be done through the QR code that's always on the screen. Open phone setup from the screen's Settings (or run opensky phone on the Pi) for that.";
 // secrets the phone may set (dotted paths under these)
 const SECRET_ROOTS = ["food.google.", "weather.openweathermap.", "lists.todoist.", "homeassistant.", "photos.immich.", "calendar.sources.", "calendar.caldav.", "embeds."];
 
@@ -121,11 +133,19 @@ module.exports = NodeHelper.create({
   start() {
     this.server = null;
     this.sessions = new Set();
+    this.limited = new Set();    // sessions paired from the always-on corner code (not while the pairing card was open)
+    this.alwaysOn = false;
+    this.cardOpen = false;
+    this.wrongLog = [];          // always on: when wrong codes came in (the last hour)
+    this.pauseUntil = 0;         // always on: no pairing until then
   },
 
-  socketNotificationReceived(n) {
+  socketNotificationReceived(n, p) {
     if (n === "OS_SETUP_INIT") {
-      this.sendSocketNotification("OS_SETUP_WELCOME", { show: !fs.existsSync(WELCOMED) });
+      this.alwaysOn = !!(p && p.alwaysOn);
+      // always on: no welcome card (the QR code is on the screen anyway); the server starts now and stays
+      this.sendSocketNotification("OS_SETUP_WELCOME", { show: !this.alwaysOn && !fs.existsSync(WELCOMED) });
+      if (this.alwaysOn) { if (this.server) this.ready(); else this.startServer({ corner: true }); }
       // `opensky phone`: looked for once the screen is listening (a request made while OpenSky was stopped counts too)
       if (!this.requestTimer) { this.requestTimer = setInterval(() => this.checkOpenRequest(), 2000); this.requestTimer.unref(); }
       this.checkOpenRequest();
@@ -134,6 +154,8 @@ module.exports = NodeHelper.create({
     else if (n === "OS_SETUP_NEWCODE") { this.newCode(); this.ready(); }
     else if (n === "OS_SETUP_STOP") {
       this.markWelcomed();
+      this.cardOpen = false;
+      if (this.alwaysOn && this.server) return this.ready();   // the corner code stays (and phones keep working)
       // a phone that is still connected keeps working (closing the card on the screen mid-edit made its next Save
       // fail); it stops with the phone's Finish or after 30 quiet minutes
       if (this.server && this.sessions.size) return console.log("[OpenSky] phone setup: card closed on the screen; the connected phone can still finish");
@@ -156,6 +178,12 @@ module.exports = NodeHelper.create({
     this.codeUntil = Date.now() + CODE_MINUTES * 60 * 1000;
     this.wrong = 0;
     this.lockedUntil = 0;
+    // always on: nobody taps "New code", so a fresh one comes by itself (and the screen's corner shows it)
+    clearTimeout(this.codeTimer);
+    if (this.alwaysOn) {
+      this.codeTimer = setTimeout(() => { if (this.server && this.alwaysOn) { this.newCode(); this.ready(); } }, CODE_MINUTES * 60 * 1000);
+      if (this.codeTimer.unref) this.codeTimer.unref();
+    }
   },
 
   addresses() {
@@ -167,14 +195,16 @@ module.exports = NodeHelper.create({
     const { ips, host } = this.addresses();
     this.sendSocketNotification("OS_SETUP_READY", {
       urls: [...ips.map((ip) => `http://${ip}:${this.port}`), `http://${host}:${this.port}`],
-      code: this.code, expiresAt: this.codeUntil
+      code: this.code, expiresAt: this.codeUntil, alwaysOn: this.alwaysOn, pausedUntil: this.pauseUntil > Date.now() ? this.pauseUntil : 0
     });
   },
 
   markWelcomed() { try { if (!fs.existsSync(WELCOMED)) fs.writeFileSync(WELCOMED, new Date().toISOString() + "\n"); } catch (e) { /* not important */ } },
 
-  startServer() {
+  // corner: always on, started with OpenSky (not by opening the pairing card)
+  startServer({ corner = false } = {}) {
     this.markWelcomed();
+    if (!corner) this.cardOpen = true;
     this.newCode();
     if (this.server) { this.touch(); return this.ready(); }
     const s = readJson(SETTINGS, {});
@@ -199,12 +229,16 @@ module.exports = NodeHelper.create({
     if (this.server.closeAllConnections) this.server.closeAllConnections();
     this.server = null;
     this.sessions = new Set();
+    this.limited = new Set();
+    this.cardOpen = false;
+    clearTimeout(this.codeTimer);
     console.log(`[OpenSky] phone setup closed (${reason})`);
     this.sendSocketNotification("OS_SETUP_STOPPED", { reason });
   },
 
   touch() {
     clearTimeout(this.idleTimer);
+    if (this.alwaysOn) return;   // always on: quiet is fine
     this.idleTimer = setTimeout(() => this.stopServer("no activity for 30 minutes"), IDLE_MINUTES * 60 * 1000);
   },
 
@@ -229,10 +263,13 @@ module.exports = NodeHelper.create({
     return [...ips, host.toLowerCase(), "localhost", "127.0.0.1", os.hostname().toLowerCase()].includes(h);
   },
 
-  authed(req) {
+  token(req) {
     const m = String(req.headers.cookie || "").match(/(?:^|;\s*)os_setup=([a-f0-9]{64})/);
-    return !!(m && this.sessions.has(m[1]));
+    return m ? m[1] : null;
   },
+  authed(req) { const t = this.token(req); return !!(t && this.sessions.has(t)); },
+  // paired from the always-on corner code: settings yes, passwords out no
+  isLimited(req) { const t = this.token(req); return !!(t && this.limited.has(t)); },
 
   body(req, limit = 256 * 1024) {
     return new Promise((resolve, reject) => {
@@ -268,17 +305,29 @@ module.exports = NodeHelper.create({
       const { code } = await this.body(req);
       // checked once the code has arrived: many requests can be waiting for their bodies at the same moment
       const now = Date.now();
+      if (this.pauseUntil > now) return this.send(res, 429, { error: `Too many wrong codes — pairing is paused for ${Math.ceil((this.pauseUntil - now) / 60000)} min` });
       if (this.lockedUntil > now) return this.send(res, 429, { error: `Too many tries — wait ${Math.ceil((this.lockedUntil - now) / 1000)} s` });
       if (now > this.codeUntil) return this.send(res, 410, { error: "That code has expired — tap \"New code\" on the screen" });
       const a = Buffer.from(String(code || "").replace(/\D/g, "")), b = Buffer.from(this.code);
       if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
         const token = crypto.randomBytes(32).toString("hex");
         this.sessions.add(token);
+        if (this.alwaysOn && !this.cardOpen) this.limited.add(token);
         this.touch();
         this.sendSocketNotification("OS_SETUP_PAIRED", { phones: this.sessions.size });
         return this.send(res, 200, { ok: true }, { "Set-Cookie": `os_setup=${token}; HttpOnly; SameSite=Strict; Path=/` });
       }
       this.wrong += 1;
+      if (this.alwaysOn) {   // anyone on the Wi-Fi can try all day: 15 wrong in an hour → no pairing for an hour
+        this.wrongLog = [...this.wrongLog.filter((t) => now - t < 60 * 60 * 1000), now];
+        if (this.wrongLog.length >= ALWAYS_WRONG_PER_HOUR) {
+          this.pauseUntil = now + ALWAYS_PAUSE_MINUTES * 60 * 1000;
+          this.wrongLog = [];
+          console.log("[OpenSky] phone setup: too many wrong codes — pairing paused for an hour");
+          this.newCode(); this.ready();
+          return this.send(res, 429, { error: `Too many wrong codes — pairing is paused for ${ALWAYS_PAUSE_MINUTES} min` });
+        }
+      }
       if (this.wrong % 5 === 0) this.lockedUntil = now + 60 * 1000;
       if (this.wrong >= 15) {   // a new code, and the pause still holds
         this.newCode(); this.lockedUntil = now + 60 * 1000; this.ready();
@@ -297,6 +346,7 @@ module.exports = NodeHelper.create({
       let presets = [];
       try { presets = fs.readdirSync(path.join(__dirname, "..", "..", "lib", "pickup-presets")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)); } catch (e) { /* none */ }
       return this.send(res, 200, {
+        limited: this.isLimited(req),
         settings: settings || readJson(EXAMPLE, {}), secretsSet: secretPaths(readJson(SECRETS, {})), shown: shownSecrets(readJson(SECRETS, {})), presets, countries: holidays.COUNTRIES,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, service: !!process.env.INVOCATION_ID || DRY,
         addons: { music: musicInstalled() }, chores: chores.list(), meals: { saved: meals.read().saved }
@@ -308,6 +358,14 @@ module.exports = NodeHelper.create({
       if (!settings || typeof settings !== "object" || Array.isArray(settings)) return this.send(res, 400, { error: "Nothing to save" });
       if (settings.pages && !Array.isArray(settings.pages)) return this.send(res, 400, { error: "Pages must be a list" });
       const changes = secrets && typeof secrets === "object" ? Object.entries(secrets) : [];
+      if (this.isLimited(req)) {   // paired from the corner code: passwords never leave the Pi
+        const was = readJson(SETTINGS, {}) || {};
+        if (changes.some(([k]) => ADDRESS_SECRETS.some((re) => re.test(k)))) return this.send(res, 403, { error: `Home Assistant, iCloud / CalDAV and Immich accounts ${LIMITED_NO}` });
+        const immich = (x) => (x && x.photos && x.photos.provider === "immich" ? String(x.photos.url || "") : null);
+        if (immich(was) !== immich(settings) && (immich(was) || immich(settings))) return this.send(res, 403, { error: `Changing the Immich photo server ${LIMITED_NO}` });
+        const on = !!(was.backup && was.backup.includeSecrets);
+        if (settings.backup && typeof settings.backup === "object") settings.backup.includeSecrets = on && !!settings.backup.includeSecrets;
+      }
       let cur = null;
       if (changes.length) { try { cur = secretsForChange(); } catch (e) { return this.send(res, e.status, { error: e.message }); } }
       if (fs.existsSync(SETTINGS)) fs.copyFileSync(SETTINGS, `${SETTINGS}.bak`);
@@ -432,12 +490,14 @@ module.exports = NodeHelper.create({
 
     if (url.pathname === "/api/backup" && req.method === "GET") {
       const withSecrets = url.searchParams.get("secrets") === "1";
+      if (withSecrets && this.isLimited(req)) return this.send(res, 403, { error: `Downloading passwords ${LIMITED_NO}` });
       console.log(`[OpenSky] phone setup: backup downloaded${withSecrets ? " (with passwords)" : ""}`);
       const n = new Date(), day = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
       return this.send(res, 200, JSON.stringify(backup.make(withSecrets), null, 2), { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="opensky-backup-${day}.json"` });
     }
 
     if (url.pathname === "/api/restore" && req.method === "POST") {
+      if (this.isLimited(req)) return this.send(res, 403, { error: `Restoring a backup ${LIMITED_NO}` });
       const { backup: b } = await this.body(req, 20 * 1024 * 1024);
       let restored;
       try { restored = backup.restore(b); } catch (e) { return this.send(res, e.status || 500, { error: e.message }); }

@@ -1,6 +1,7 @@
 // TV mode (screen.tv, docs/tv.md): a screen nobody touches. No left bar, touch-only buttons, pointer or on-screen
 // keyboard, and bigger; a mouse brings the bar back for a while; `opensky phone` opens phone setup without a tap;
-// "Automatic" sleep is TV standby over HDMI-CEC (test mode: the commands are only logged).
+// the QR code always in a corner (setup.alwaysOn); "Automatic" sleep is TV standby over HDMI-CEC (test mode: the
+// commands are only logged).
 const fs = require("fs"), path = require("path");
 module.exports = async (page, h) => {
   const R = {}; const ok = (k, v, i) => { R[k] = v; h.log(`${v ? "PASS" : "FAIL"}  ${k}${i !== undefined ? "  — " + JSON.stringify(i) : ""}`); };
@@ -19,6 +20,8 @@ module.exports = async (page, h) => {
   ok("TV mode: no left bar, no Add Event / week arrows / Add item, no pointer, no on-screen keyboard, 1.25× bigger",
     look.tv && hidden && look.zoom === "1.25" && look.cursor === "none" && look.keyboard === 0, look);
   await h.shot("tv-home");
+  const cornerCode = () => page.evaluate(() => { const c = document.querySelector(".osu-corner"); const code = c && c.querySelector(".osu-corner-code"); return c && !c.hidden && code ? code.textContent : null; });
+  ok("always on: the QR code and the pairing code are in the corner", /^\d{3} \d{3}$/.test((await until(cornerCode, 40)) || ""), await cornerCode());
 
   // 2 a mouse moved for a moment: the bar and buttons come back, then go again
   await page.evaluate(() => { MM.getModules().withClass("MMM-OpenSky-Sidebar")[0].config.tvAwakeSeconds = 2; });
@@ -31,9 +34,10 @@ module.exports = async (page, h) => {
   // 3 `opensky phone` (its request file, next to the settings file) opens phone setup without a tap
   fs.writeFileSync(path.join(__dirname, "..", "out", ".open-phone-setup"), "");
   const card = await until(() => page.evaluate(() => document.querySelectorAll(".osu-code span").length === 6), 40);
-  ok("opensky phone: the pairing card opens on the screen, without its Close / New code buttons",
-    card && !(await shown(".osu-actions")) && !fs.existsSync(path.join(__dirname, "..", "out", ".open-phone-setup")));
+  ok("opensky phone: the pairing card opens on the screen, without its Close / New code buttons (and the corner steps aside)",
+    card && !(await shown(".osu-actions")) && !(await shown(".osu-corner")) && !fs.existsSync(path.join(__dirname, "..", "out", ".open-phone-setup")));
   await page.evaluate(() => MM.getModules().withClass("MMM-OpenSky-Setup")[0].close(true));
+  ok("closing the pairing card brings the corner code back", !!(await until(cornerCode, 20)));
 
   // 4 night: "Automatic" (the default) turns a TV that answers over HDMI-CEC to standby, and back on
   await page.evaluate(() => MM.getModules().withClass("MMM-OpenSky-Sidebar")[0].notificationReceived("OPENSKY_SLEEP"));
@@ -49,4 +53,4 @@ module.exports = async (page, h) => {
   const all = Object.values(R).every(Boolean);
   h.log(`SUMMARY: ${all ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED"} (${Object.values(R).filter(Boolean).length}/${Object.keys(R).length})`);
 };
-module.exports.patchSettings = (s) => { s.screen = { ...(s.screen || {}), tv: true }; };
+module.exports.patchSettings = (s) => { s.screen = { ...(s.screen || {}), tv: true }; s.setup = { ...(s.setup || {}), alwaysOn: true }; };

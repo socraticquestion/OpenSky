@@ -145,6 +145,57 @@ function burst(n) {
   ok("17 opensky phone: the request opens phone setup on the screen once, then it's gone",
     !none && opened && !again && sent.join() === "OS_SETUP_OPEN" && !fs.existsSync(process.env.OPENSKY_SETUP_REQUEST), sent);
 
+  // 18-26 always on (setup.alwaysOn): the QR code and pairing code in a corner, for anyone who can see the screen
+  h.stopServer("before always on");
+  fs.writeFileSync(process.env.OPENSKY_SETTINGS, JSON.stringify({ family: { name: "The Testers" }, backup: { includeSecrets: false } }));
+  const secretsBefore = JSON.stringify({ lists: { todoist: { token: "tok-testers-123" } }, homeassistant: { url: "http://ha.testers.local:8123", token: "ha-testers-456" } });
+  fs.writeFileSync(process.env.OPENSKY_SECRETS, secretsBefore);
+  const told = [];
+  const realSend2 = h.sendSocketNotification;
+  h.sendSocketNotification = (n, p) => told.push([n, p]);
+  h.socketNotificationReceived("OS_SETUP_INIT", { alwaysOn: true });
+  await sleep(300);
+  const firstReady = told.find(([n]) => n === "OS_SETUP_READY"), welcome = told.find(([n]) => n === "OS_SETUP_WELCOME");
+  ok("18 always on: the server starts with OpenSky and the screen gets the code for its corner (no welcome card)",
+    !!h.server && !!firstReady && firstReady[1].alwaysOn === true && /^\d{6}$/.test(firstReady[1].code) && !!welcome && welcome[1].show === false, firstReady && firstReady[1]);
+  const idleBefore = h.idleTimer; h.touch();
+  const oldCode = h.code; told.length = 0;
+  h.codeTimer._onTimeout();   // (the 10 minutes, without the wait)
+  ok("19 quiet never closes it, and a new code comes by itself every 10 minutes",
+    h.idleTimer === idleBefore && h.code !== oldCode && told.some(([n, p]) => n === "OS_SETUP_READY" && p.code === h.code));
+  h.codeUntil = Date.now() + 60000;
+  const lim = { Cookie: (await call("POST", "/api/pair", { code: h.code })).cookie };
+  r = await call("GET", "/api/state", undefined, lim);
+  ok("20 a phone paired with the corner code is limited (and its page knows)", r.status === 200 && r.body.limited === true, r.body && r.body.limited);
+  const withPw = await call("GET", "/api/backup?secrets=1", undefined, lim), noPw = await call("GET", "/api/backup", undefined, lim);
+  ok("21 …it can download a backup, but never with passwords",
+    withPw.status === 403 && noPw.status === 200 && !JSON.stringify(noPw.body).includes("tok-testers") && !JSON.stringify(withPw.body).includes("tok-testers"), withPw.status);
+  r = await call("POST", "/api/save", { settings: { family: { name: "The Pranksters" }, backup: { includeSecrets: true } }, secrets: {} }, lim);
+  const afterSave = JSON.parse(fs.readFileSync(process.env.OPENSKY_SETTINGS, "utf8"));
+  ok("22 …it can change settings, but can't switch on passwords in automatic backups",
+    r.status === 200 && afterSave.family.name === "The Pranksters" && afterSave.backup.includeSecrets === false, afterSave.backup);
+  const moved = await call("POST", "/api/save", { settings: afterSave, secrets: { "homeassistant.url": "http://elsewhere.example:8123" } }, lim);
+  const immich = await call("POST", "/api/save", { settings: { ...afterSave, photos: { provider: "immich", url: "http://elsewhere.example:2283" } }, secrets: {} }, lim);
+  const restored = await call("POST", "/api/restore", { backup: { opensky: "backup", settings: { family: { name: "x" } } } }, lim);
+  ok("23 …it can't point an account's saved password at another server (Home Assistant, Immich), or restore a backup",
+    moved.status === 403 && immich.status === 403 && restored.status === 403 && fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8") === secretsBefore &&
+    JSON.parse(fs.readFileSync(process.env.OPENSKY_SETTINGS, "utf8")).family.name === "The Pranksters", [moved.status, immich.status, restored.status]);
+  h.socketNotificationReceived("OS_SETUP_START");   // the pairing card (Settings → Set up from your phone, or opensky phone)
+  const full = { Cookie: (await call("POST", "/api/pair", { code: h.code })).cookie };
+  r = await call("GET", "/api/backup?secrets=1", undefined, full);
+  ok("24 a phone paired while the pairing card is open can still do everything (a backup with passwords)", r.status === 200 && JSON.stringify(r.body).includes("tok-testers-123"), r.status);
+  told.length = 0;
+  h.socketNotificationReceived("OS_SETUP_STOP");
+  ok("25 closing the pairing card keeps always-on setup running (the corner code comes back)", !!h.server && told.some(([n]) => n === "OS_SETUP_READY"));
+  h.wrongLog = []; h.pauseUntil = 0; h.wrong = 0;
+  const wrongCode = () => (h.code === "000000" ? "000001" : "000000");
+  for (let i = 0; i < 15; i++) { h.lockedUntil = 0; await call("POST", "/api/pair", { code: wrongCode() }); }   // (without the minute pauses)
+  h.lockedUntil = 0;
+  const paused = await call("POST", "/api/pair", { code: h.code });
+  ok("26 15 wrong codes in an hour (anyone on the Wi-Fi can try): no pairing for an hour, even with the right code; the screen says so",
+    paused.status === 429 && h.pauseUntil - Date.now() > 59 * 60 * 1000 && told.some(([n, p]) => n === "OS_SETUP_READY" && p.pausedUntil > Date.now()), paused.status);
+  h.sendSocketNotification = realSend2;
+
   h.stopServer("test over");
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`SUMMARY pass=${passed} fail=${failed}`);
