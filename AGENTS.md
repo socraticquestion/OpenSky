@@ -57,7 +57,8 @@ The settings files are found through environment variables set by the services (
 - The maintainer also edits on GitHub: `git pull --rebase` before pushing; never force-push.
 - Every provider (calendar, list, photo…) gets an on-screen scenario, not only a unit test: wiring between modules is where bugs hide (see tools/scenarios/google.js, holidays.js), plus a line in tools/test-config.js.
 - **TV mode** (`screen.tv`, docs/tv.md): nobody can tap. The Sidebar puts `os-tv` on `<html>` (`os-tv-awake` while a
-  mouse or keyboard is used) and css/opensky.css hides touch-only controls by class. A new button that only a finger
+  mouse is used) and css/opensky.css hides touch-only controls by class. Keys are the TV remote's buttons (HDMI-CEC
+  passthrough): MMM-OpenSky-Setup turns OK into the pairing card (REMOTE_OK / REMOTE_BACK); don't give them other jobs. A new button that only a finger
   can use goes in that list; anything that waits for a tap needs another way out in TV mode (it closes or renews by
   itself, or `opensky phone`-style, from the Pi).
 

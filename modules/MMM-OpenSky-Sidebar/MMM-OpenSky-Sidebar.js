@@ -8,8 +8,9 @@
  *   first page (not while a timer is running or ringing on the Timer page). 0 = off.
  * - TV mode (opensky.json → screen.tv): a screen nobody touches. The photo frame ends by itself after tvFrameSeconds
  *   (photos.frameSeconds), so the TV takes turns: Home for photos.frameMinutes, then the photos. <html> gets the class `os-tv` and css/opensky.css
- *   hides this strip, the touch-only buttons and the pointer; text is `tvZoom` times bigger. A mouse or keyboard
- *   used for a moment brings them all back (`os-tv-awake`) until `tvAwakeSeconds` after the last move or key.
+ *   hides this strip, the touch-only buttons and the pointer; text is `tvZoom` times bigger. A mouse used for a
+ *   moment brings them all back (`os-tv-awake`) until `tvAwakeSeconds` after it's left alone. Keys don't: on a TV
+ *   they're the TV remote's buttons (over HDMI-CEC), which open phone setup (MMM-OpenSky-Setup) instead.
  *
  * Notifications sent: PAGE_CHANGED (MMM-pages), OPENSKY_IDLE_RESET, OPENSKY_SCREEN_SLEEP (true/false),
  * OPENSKY_SETTINGS_OPEN, HIDE_KEYBOARD.   Received: PAGE_CHANGED, OPENSKY_WAKE (e.g. a timer finished),
@@ -31,7 +32,7 @@ Module.register("MMM-OpenSky-Sidebar", {
     scale: "auto",               // opensky.json → look.scale: "auto" fits the 1920×1080 design to the screen; or a number (e.g. 1.2)
     tv: false,                   // opensky.json → screen.tv (TV mode)
     tvZoom: 1.25,                // TV mode with scale "auto": this much bigger than "fit", for reading across a room
-    tvAwakeSeconds: 20,          // TV mode: how long the bar, buttons and pointer stay after the last mouse move or key
+    tvAwakeSeconds: 20,          // TV mode: how long the bar, buttons and pointer stay after the mouse was last used
     tvFrameSeconds: 60,          // TV mode: the photo frame (nobody can touch it away) gives the screen back to Home after this
     ui: { width: 92, gap: 8, tile: 76, icon: 28, font: 12 }
   },
@@ -81,7 +82,7 @@ Module.register("MMM-OpenSky-Sidebar", {
     this.pastMode = m;
   },
 
-  // TV mode: everything touch-only stays hidden until someone really uses a mouse or keyboard
+  // TV mode: everything touch-only stays hidden until someone really uses a mouse (keys are the TV remote's)
   startTv() {
     const root = document.documentElement;
     root.classList.add("os-tv");
@@ -98,7 +99,7 @@ Module.register("MMM-OpenSky-Sidebar", {
       clearTimeout(this.tvAwakeTimer);
       this.tvAwakeTimer = setTimeout(() => root.classList.remove("os-tv-awake"), this.config.tvAwakeSeconds * 1000);
     };
-    ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"].forEach((ev) => document.addEventListener(ev, awake, { capture: true, passive: true }));
+    ["pointermove", "pointerdown", "wheel", "touchstart"].forEach((ev) => document.addEventListener(ev, awake, { capture: true, passive: true }));
   },
 
   // OpenSky is laid out for 1920×1080; other screens get the same layout scaled to fit (a 1280×720 screen at 2/3,

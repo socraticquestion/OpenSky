@@ -81,9 +81,9 @@ on the Pi — no internet needed). Also on the screen (Settings → Look, works 
 ```
 For a screen nobody touches, such as a TV across the room: the family changes things from their phones (calendar
 and list apps, and the phone page). No left bar or touch-only buttons, everything 25% bigger, no pointer, no on-screen
-keyboard (unless `"keyboard": { "enabled": true }`), phone setup without a tap (`opensky phone`), and "Automatic" sleep
-uses TV standby over HDMI-CEC when the TV answers. Moving a mouse or pressing a key brings the bar and buttons back
-for 20 seconds. `look.scale` still works: a number replaces TV mode's own size (about 1.35 is the most before things
+keyboard (unless `"keyboard": { "enabled": true }`), phone setup without a tap (OK on the TV's remote over HDMI-CEC,
+or `opensky phone`), and "Automatic" sleep uses TV standby over HDMI-CEC when the TV answers. Moving a mouse brings the
+bar and buttons back for 20 seconds (keys don't: they're the TV remote's). `look.scale` still works: a number replaces TV mode's own size (about 1.35 is the most before things
 get cut off). The photo frame (which normally waits for a touch) ends by itself after `photos.frameSeconds`
 (default 60), so a TV shows Home for `photos.frameMinutes`, then the photos. The whole setup, step by step:
 [tv.md](tv.md).

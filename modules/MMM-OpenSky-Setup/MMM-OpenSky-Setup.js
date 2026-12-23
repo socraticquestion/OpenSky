@@ -5,11 +5,18 @@
  *   (node helper) only runs while this card is open, or while a paired phone is still busy with it.
  * - `opensky phone` on the Pi (OS_SETUP_OPEN from the node helper): the same card, without a tap; a sleeping screen wakes.
  * - TV mode (opensky.json → screen.tv), where nobody can tap: the first start goes straight to the pairing card, an
- *   expired code is replaced by itself, and the card closes by itself when setup stops.
+ *   expired code is replaced by itself, and the card closes by itself when setup stops. The TV's own remote (its
+ *   buttons reach the Pi over HDMI-CEC as keys): OK shows the card; OK again or Back hides it, unless a phone is in
+ *   the middle of setup. Which key name OK becomes depends on the TV, so a few are accepted (REMOTE_OK).
  * - Always on (opensky.json → setup.alwaysOn): the QR code and the current pairing code stay in the bottom-right
  *   corner of every page, so anyone who can see the screen can open phone setup (the node helper keeps the server
  *   running and changes the code every 10 minutes). Hidden while the pairing card is open.
  */
+// TV remote buttons as they reach the browser (HDMI-CEC → Linux → the screen): OK is "Enter" on some TVs and a key
+// with no name ("Unidentified") on others; Back/Exit vary the same way. Arrows and the rest are left alone.
+const REMOTE_OK = ["Enter", "Select", "Accept", "Unidentified", "OK"];
+const REMOTE_BACK = ["Escape", "BrowserBack", "GoBack", "Back", "Close", "Exit", "Backspace"];
+
 Module.register("MMM-OpenSky-Setup", {
   defaults: {
     tv: false,                 // opensky.json → screen.tv
@@ -25,6 +32,7 @@ Module.register("MMM-OpenSky-Setup", {
     this.info = null;          // { urls, code, expiresAt }
     this.status = "waiting";   // waiting | paired | saved | closed | error
     this.serverUp = false;     // always on: the phone page can be reached (the corner shows)
+    if (this.config.tv) document.addEventListener("keydown", (e) => this.remoteKey(e), true);
     this.sendSocketNotification("OS_SETUP_INIT", { alwaysOn: !!this.config.alwaysOn });
     setInterval(() => this.tick(), 1000);
   },
@@ -75,6 +83,27 @@ Module.register("MMM-OpenSky-Setup", {
     this.mode = null;
     if (this.host) this.host.innerHTML = "";
     this.renderCorner();
+  },
+
+  // TV mode: the TV remote's OK shows the pairing card; OK again or Back hides it
+  remoteKey(e) {
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""))) return;   // typing on a real keyboard
+    if (document.body.classList.contains("kb-open") ||
+      document.querySelector(".calendar-editor-overlay, .osl-overlay, .osp-overlay, .os-pop-overlay, .ost-overlay:not([hidden])")) return;   // another popup has the keys
+    const ok = REMOTE_OK.includes(e.key), back = REMOTE_BACK.includes(e.key);
+    if (!ok && !back) return;
+    if (this.mode === "pair") {
+      // a phone in the middle of setup isn't cut off by a stray press: the card goes by itself after Finish
+      if (this.status === "paired" || this.status === "saved") return;
+      e.preventDefault();
+      this.close(true);
+    } else if (ok) {
+      e.preventDefault();
+      this.sendNotification("OPENSKY_WAKE");
+      this.openPair();
+    }
   },
 
   // Always on: the QR code and pairing code in the bottom-right corner (not while the pairing card is open)
@@ -151,6 +180,7 @@ Module.register("MMM-OpenSky-Setup", {
             <div class="osu-code">${info ? [...info.code].map((d, i) => `<span>${d}</span>${i === 2 ? `<i></i>` : ""}`).join("") : ""}</div>
             <div class="osu-expiry"></div>
             <div class="osu-status"></div>
+            ${this.config.tv ? `<div class="osu-tv-hint">Press OK on the TV remote to close</div>` : ""}
             <div class="osu-actions">
               <button class="osu-btn osu-newcode">New code</button>
               <button class="osu-btn osu-close">Close</button>

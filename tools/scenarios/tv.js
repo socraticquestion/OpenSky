@@ -39,6 +39,15 @@ module.exports = async (page, h) => {
   await page.evaluate(() => MM.getModules().withClass("MMM-OpenSky-Setup")[0].close(true));
   ok("closing the pairing card brings the corner code back", !!(await until(cornerCode, 20)));
 
+  // 3b the TV remote (its buttons come over HDMI-CEC as keys): arrows do nothing, OK shows the card, OK again hides it
+  const cardUp = () => page.evaluate(() => !!document.querySelector(".osu-pair"));
+  await page.keyboard.press("ArrowUp"); await h.sleep(300);
+  const quietArrows = !(await cardUp()) && !(await shown(".os-side-wrap"));
+  await page.keyboard.press("Enter");
+  const shownByOk = await until(cardUp, 20);
+  await page.keyboard.press("Enter"); await h.sleep(400);
+  ok("the TV remote: arrows do nothing, OK shows the pairing card, OK again hides it", quietArrows && shownByOk && !(await cardUp()));
+
   // 4 night: "Automatic" (the default) turns a TV that answers over HDMI-CEC to standby, and back on
   await page.evaluate(() => MM.getModules().withClass("MMM-OpenSky-Sidebar")[0].notificationReceived("OPENSKY_SLEEP"));
   await until(asleep);

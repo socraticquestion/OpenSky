@@ -5,7 +5,10 @@
   screen nobody touches: no left bar or touch-only buttons, everything 25% bigger for reading across a room, no
   pointer or on-screen keyboard. Phone setup opens without a tap (straight away the first time, then
   `opensky phone`), renews its code and closes by itself. "Automatic" sleep uses TV standby over HDMI-CEC when the TV
-  answers. A mouse or keyboard brings the bar and buttons back while it's used.
+  answers. A mouse brings the bar and buttons back while it's used.
+- **TV mode: the TV's own remote opens phone setup.** OK shows the pairing card's QR code, OK again or Back hides it
+  (not while a phone is in the middle of setup). The remote's buttons reach the Pi over HDMI-CEC; keys no longer bring
+  the left bar back in TV mode.
 - `opensky phone` opens phone setup on the screen from the Pi or over SSH, on any screen.
 - **A QR code always on the screen** (phone setup → Extras, or `"setup": { "alwaysOn": true }`): the phone page's QR code
   and pairing code stay in the bottom-right corner, so anyone who can see the screen can open phone setup without

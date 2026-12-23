@@ -11,14 +11,15 @@ What TV mode changes:
 - No left button bar and no buttons only a finger could use (Add Event, the week arrows, Add item, See all).
 - Everything is **25% bigger**, so it reads from across the room. The page fills the TV with fewer, bigger things.
 - No mouse pointer and no on-screen keyboard.
-- **Phone setup opens without a tap.** It opens by itself the first time; later, `opensky phone` opens it. An expired
-  pairing code is replaced by itself, and the card goes away by itself.
+- **Phone setup opens without a tap.** It opens by itself the first time. After that, press **OK on the TV's own
+  remote** (most TVs pass their remote's buttons to the Pi over HDMI-CEC); press OK again or **Back** to hide it.
+  `opensky phone` opens it too. An expired pairing code is replaced by itself, and the card goes away by itself.
 - **Real TV standby at night:** "Automatic" sleep turns the TV off over HDMI-CEC when the TV answers, instead of
   just showing black.
 - **Photos take turns with Home.** The photo frame normally waits for a touch to end; on a TV it gives the screen back
   to Home after a minute, so the TV shows Home for 10 minutes, then your photos for a minute, and so on.
-- Plug in a **mouse or keyboard** and move it: the bar and buttons come back (the screen's own Settings too) until
-  it's left alone for 20 seconds.
+- Plug in a **mouse** and move it: the bar and buttons come back (the screen's own Settings too) until it's left
+  alone for 20 seconds. (Keys don't: on a TV they're the remote's buttons.)
 
 ## What you need
 - A **Raspberry Pi 5** (or 4) with its power supply, a **microSD card** (32 GB or bigger) and a **micro-HDMI to HDMI cable**.
@@ -110,7 +111,7 @@ The night schedule is a setting on the screen itself. Two ways to set it without
   Save, then `opensky restart`.
 
 ## Optional: a QR code always on the TV
-So that nobody needs `opensky phone` to add photos or change something, the TV can show the phone page's QR code and
+If your TV's remote can't reach the Pi (pressing OK does nothing), the TV can show the phone page's QR code and
 its pairing code in the bottom-right corner all the time: phone setup → **Extras** → **QR code always on the screen**,
 then **Finish**. (Or `"setup": { "alwaysOn": true }` with `opensky edit`.) Scan it, type the code next to it, done.
 
@@ -132,7 +133,7 @@ seconds; `frameMinutes: 0` turns the photo frame off).
 |---|---|
 | Add or change an event | The Google Calendar app (or your calendar app) on your phone |
 | Add groceries, tick off chores | The Todoist app |
-| Add photos, change settings | Scan the QR code in the TV's corner (when it's always on), or run `opensky phone` (over SSH, or from an SSH app on your phone) and scan the QR code on the TV |
+| Add photos, change settings | Press **OK** on the TV remote and scan the QR code on the TV (OK again or Back hides it). Or `opensky phone` over SSH, or the QR code in the corner when it's always on |
 | Make text bigger or smaller | `opensky edit` → `"look": { "scale": 1.3 }` (TV mode's own size is 1.25; above about 1.35 things start to get cut off), then `opensky restart` |
 | Use the screen's own buttons for a while | Plug in a mouse and move it |
 | Go back to touchscreen behavior | `opensky edit` → `"screen": { "tv": false }`, then `opensky restart` |
@@ -157,8 +158,16 @@ next to the power plug; the other one is `HDMI-A-2`.) OpenSky fits itself into w
   tap **Test**.
 - If the TV never answers, **Black screen + dim** still works; the TV just stays on, showing black.
 
+### OK on the TV remote does nothing
+- The TV must be showing the Pi's input, with CEC on (step 1). Then `opensky restart`, and try again.
+- To see whether the remote's buttons reach the Pi at all: `sudo cec-ctl -d /dev/cec0 -M`, press OK and the arrows,
+  and look for `USER_CONTROL_PRESSED` lines (Ctrl+C stops it). No lines: this TV doesn't pass its remote on, so use
+  `opensky phone` or the [QR code that's always on the TV](#optional-a-qr-code-always-on-the-tv).
+- The card won't close while a phone is in the middle of setup, so a stray press can't cut it off. It closes by itself
+  after **Finish**.
+
 ### The phone setup card isn't on the TV
-Run `opensky phone`. The card closes by itself after 30 minutes without a phone, and after **Finish**. Or turn on
+Press OK on the TV remote, or run `opensky phone`. The card closes by itself after 30 minutes without a phone, and after **Finish**. Or turn on
 the [QR code that's always on the TV](#optional-a-qr-code-always-on-the-tv).
 
 ### Everything else
