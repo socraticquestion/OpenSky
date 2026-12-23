@@ -48,54 +48,115 @@ const PAGE_INFO = {
   smarthome: { label: "Smart Home" },
   wordgame: { label: "Word Game" },
   timer: { label: "Timer" },
+  chores: { label: "Chores" },
+  meals: { label: "Meals" },
+  food: { label: "Food" },
   music: { label: "Music" }
 };
 
-// Curbside pickup: trash day + an optional city preset (lib/pickup-presets/<name>.json) + the family's own overrides
+// Curbside pickup: trash day, recycling and yard waste (settings pages) + an optional city preset
+// (lib/pickup-presets/<name>.json) + the family's own overrides. Day names become 1 (Monday) … 5 (Friday).
 const DAYS = { monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5 };
+const weekday = (v) => { const n = DAYS[String(v || "").toLowerCase()] || Number(v); return n >= 1 && n <= 5 ? n : null; };
 function pickupSchedule(p) {
-  if (!p || !p.trashDay) return null;
-  const trashDay = DAYS[String(p.trashDay).toLowerCase()] || Number(p.trashDay);
-  if (!(trashDay >= 1 && trashDay <= 5)) { console.error(`[OpenSky] pickup.trashDay "${p.trashDay}" isn't a weekday — pickup icons off`); return null; }
+  if (!p) return null;
+  const trashDay = weekday(p.trashDay);
+  if (p.trashDay && !trashDay) console.error(`[OpenSky] pickup.trashDay "${p.trashDay}" isn't a weekday — no trash icon`);
   let preset = {};
   if (p.preset) {
     const f = path.join(global.root_path || path.resolve(__dirname, ".."), "modules", "opensky-lib", "pickup-presets", `${String(p.preset).replace(/[^a-z0-9-]/gi, "")}.json`);
     try { preset = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { console.error(`[OpenSky] pickup preset "${p.preset}" not found (${f})`); }
   }
   const { _about, ...presetData } = preset;
-  const own = { ...p }; delete own.preset; delete own.trashDay;
-  return { ...presetData, ...own, trashDay };
+  const own = { ...p }; delete own.preset; delete own.trashDay; delete own.url;
+  if (own.recycling && typeof own.recycling === "object") { own.recycling = { ...own.recycling }; if ("day" in own.recycling) own.recycling.day = weekday(own.recycling.day); }
+  if (own.yardWaste && typeof own.yardWaste === "object" && "day" in own.yardWaste) {
+    const y = { ...own.yardWaste };
+    y.day = y.day === "same" || y.day === "after" ? y.day : weekday(y.day);
+    if (y.day) own.yardWaste = y; else delete own.yardWaste;   // "no yard waste"
+  }
+  const out = { ...presetData, ...own, trashDay };
+  // which holidays move pickups a day (unless the preset / opensky.json lists them): the US federal ones for the US;
+  // for another country or a holiday calendar link, the days on the Holidays calendar
+  if (!Array.isArray(out.holidays)) {
+    const c = s.calendar || {}, link = /^(https?|webcal):\/\//i.test(String(c.holidays || "").trim());
+    const country = link ? null : c.holidays && c.holidays !== "none" ? String(c.holidays).toUpperCase() : null;
+    if (link || (country && country !== "US")) out.holidays = "calendar";
+    else if (c.holidays === "none" && s.locale && s.locale.country && String(s.locale.country).toUpperCase() !== "US") out.holidays = [];
+  }
+  const recycles = !out.recycling || out.recycling.every !== 0;
+  // nothing to show: no trash day and no recycling / yard waste of its own
+  if (!trashDay && !(recycles && out.recycling && out.recycling.day) && !(out.yardWaste && out.yardWaste.day && out.yardWaste.day !== "same" && out.yardWaste.day !== "after")) return null;
+  return out;
 }
 
 // A folder setting may be relative to the settings file (e.g. the test fixture's "photos")
 const folderPath = (f) => (!f ? null : /^[~/]/.test(f) ? f : path.join(settingsDir || CONFIG_DIR, f));
 
+// Profiles (family members): name + color. Calendars and lists link to them by name ("profiles": ["Mom", "Family"]);
+// the top bar shows one circle per profile and tapping it filters the calendars and lists.
+const profiles = (Array.isArray(s.profiles) ? s.profiles : []).filter((p) => p && String(p.name || "").trim())
+  .map((p) => ({ name: String(p.name).trim(), color: p.color || null, ...(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]{1,60000}$/.test(p.photo || "") ? { photo: p.photo } : {}) }))
+  .filter((p, i, all) => all.findIndex((q) => q.name.toLowerCase() === p.name.toLowerCase()) === i);
+const linkedProfiles = (v) => {   // a calendar's / list's profile names → the matching profile names (any case), no repeats
+  const names = (Array.isArray(v) ? v : []).map((n) => profiles.find((p) => p.name.toLowerCase() === String(n).trim().toLowerCase())).filter(Boolean).map((p) => p.name);
+  return [...new Set(names)];
+};
+
 // Calendar sources (a module with no screen of its own; any page can use the events)
 const cal = s.calendar || {};
+// "colorFromProfile": a calendar for exactly one person takes that person's color (and follows it when it changes)
+const profileColor = (c) => {
+  const ps = c.colorFromProfile ? linkedProfiles(c.profiles) : [];
+  const p = ps.length === 1 ? profiles.find((q) => q.name === ps[0]) : null;
+  return p && p.color ? p.color : null;
+};
 const calendarSources = (Array.isArray(cal.sources) ? cal.sources : []).filter((c) => c && c.name)
   .filter((c) => c.name !== "Pickup" && c.name !== "Holidays")   // (names OpenSky uses itself)
-  .map((c) => ({ name: String(c.name), type: ["local", "caldav", "google"].includes(c.type) ? c.type : "link", url: c.url || null, color: c.color || null, fetchMinutes: c.fetchMinutes || 5,
-    ...(c.type === "google" ? { calendarId: String(c.calendarId || "primary"), readOnly: !!c.readOnly } : {}) }));
+  .map((c) => ({ name: String(c.name), type: ["local", "caldav", "google", "outlook"].includes(c.type) ? c.type : "link", url: c.url || null, color: profileColor(c) || c.color || null, fetchMinutes: c.fetchMinutes || 5,
+    profiles: linkedProfiles(c.profiles),
+    ...(c.type === "google" ? { calendarId: String(c.calendarId || "primary"), readOnly: !!c.readOnly } : {}),
+    ...(c.type === "outlook" ? { calendarId: String(c.calendarId || "default"), readOnly: !!c.readOnly } : {}) }));
+// calendar.colors.calendars (a color per calendar name) wins over a source's own color, so a synced color goes in there too
+const syncedColors = Object.fromEntries((Array.isArray(cal.sources) ? cal.sources : []).filter((c) => c && c.name && profileColor(c)).map((c) => [String(c.name), profileColor(c)]));
+const eventColors = Object.keys(syncedColors).length ? { ...(cal.colors || {}), calendars: { ...((cal.colors || {}).calendars || {}), ...syncedColors } } : (cal.colors || null);
 // CalDAV calendars are read through OpenSky's calendar service on this Pi (the account stays in secrets.json)
 const servicePort = (cal.service && cal.service.port) || 5747;
 calendarSources.filter((c) => c.type === "caldav").forEach((c) => { c.url = `http://127.0.0.1:${servicePort}/${encodeURIComponent(c.name)}/calendar.ics`; });
+// Public holidays (calendar.holidays): "US" (Google's US list), another country's code (Nager.Date), a holiday calendar's
+// link ("https://…" or "webcal://…"), or "none". calendar.holidayStyle "day": the days are shaded with the holiday's
+// name instead of showing it as an event.
+const holidayLink = /^(https?|webcal):\/\//i.test(String(cal.holidays || "").trim()) ? String(cal.holidays).trim().replace(/^webcal:/i, "https:") : null;
+const holidayKind = holidayLink ? "link" : cal.holidays === "none" ? "none" : !cal.holidays || cal.holidays === "US" ? "US" : /^[A-Za-z]{2}$/.test(cal.holidays) ? "country" : "none";
+const holidayStyle = cal.holidayStyle === "day" ? "day" : "event";
 if (cal.holidays === "US") calendarSources.push({ name: "Holidays", url: "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics", color: "tan", fetchMinutes: 720 });
-else if (/^[A-Za-z]{2}$/.test(cal.holidays || "")) calendarSources.push({ name: "Holidays", type: "holidays", url: null, country: cal.holidays.toUpperCase(), region: cal.holidaysRegion || null, color: "tan", fetchMinutes: 720 });
+else if (holidayKind === "country") calendarSources.push({ name: "Holidays", type: "holidays", url: null, country: cal.holidays.toUpperCase(), region: cal.holidaysRegion || null, color: "tan", fetchMinutes: 720 });
+else if (holidayKind === "link") calendarSources.push({ name: "Holidays", type: "link", url: holidayLink, color: "tan", fetchMinutes: 720 });
 
 // Calendars that can be changed from the screen: the on-device calendar(s) and CalDAV accounts
 // Lists (groceries, to-dos…): on-device by default; Todoist with a token in secrets.json
 const listSettings = s.lists || {};
 const familyLists = (Array.isArray(listSettings.lists) ? listSettings.lists : []).filter((l) => l && l.name)
-  .map((l) => ({ name: String(l.name), color: l.color || null, provider: ["todoist", "homeassistant"].includes(l.provider) ? l.provider : "local",
+  .map((l) => ({ name: String(l.name), color: l.color || null, profiles: linkedProfiles(l.profiles), provider: ["todoist", "homeassistant"].includes(l.provider) ? l.provider : "local",
     ...(l.project ? { project: String(l.project) } : {}), ...(l.projectId ? { projectId: String(l.projectId) } : {}),
     ...(l.entity ? { entity: String(l.entity) } : {}) }));
 // Trash / recycling days from a calendar link (many cities and ReCollect publish one): opensky.json → pickup.url,
 // or a private one in secrets.json → calendar.sources.Pickup (with pickup.url: "secret")
 const pk = s.pickup || {};
 if (pk.url) calendarSources.push({ name: "Pickup", type: "link", role: "pickup", url: pk.url === "secret" ? null : pk.url, color: "gray", fetchMinutes: 720 });
-const editableCalendars = calendarSources.filter((c) => c.type === "local" || c.type === "caldav" || (c.type === "google" && !c.readOnly))
-  .map((c) => ({ name: c.name, type: c.type, ...(c.type === "google" ? { calendarId: c.calendarId } : {}) }));
+const editableCalendars = calendarSources.filter((c) => c.type === "local" || c.type === "caldav" || ((c.type === "google" || c.type === "outlook") && !c.readOnly))
+  .map((c) => ({ name: c.name, type: c.type, ...(c.type === "google" || c.type === "outlook" ? { calendarId: c.calendarId } : {}) }));
 const canAddEvents = editableCalendars.length > 0;
+
+// Photo frame mode: photos.frameMinutes (default 10; 0 = off); never without photos
+function frameMinutes(p) {
+  if (p && p.enabled === false) return 0;
+  const m = Number(p && p.frameMinutes);
+  return p && "frameMinutes" in p && Number.isFinite(m) ? Math.max(0, Math.min(240, Math.round(m))) : 10;
+}
+
+// Finished events (#31), everywhere events are shown: "fade" (the usual), "grey" (past days greyed out too), "hide"
+function pastEvents(c) { const v = c && c.pastEvents; return v === "grey" || v === "hide" ? v : "fade"; }
 
 // Timer buttons: whole minutes; anything else (one number instead of a list, words) → the usual buttons
 function quickMinutes(v) {
@@ -116,6 +177,23 @@ const PAGES = {
         maxEventLines: 3, showMore: true, fontSize: "20px", eventHeight: "38px",
         eventTimeOptions: { hour: "numeric", minute: "2-digit", hour12: locale.timeFormat !== 24 },
         cellDateOptions: { day: "numeric" }, displayEndTime: false, useSymbol: false, calendars: [],
+        // calendar.pastEvents "hide" (#31): finished events leave the month view (the Sidebar sets body.os-past-hide,
+        // so a change in Settings works at once)
+        eventFilter: (ev) => !(ev.isPassed && typeof document !== "undefined" && document.body.classList.contains("os-past-hide")),
+        // calendar.holidayStyle "day": a holiday's day is shaded, with its name (window.OpenSkyHolidays, from MMM-OpenSky-Calendars)
+        manipulateDateCell: (cell) => {
+          const H = typeof window !== "undefined" && window.OpenSkyHolidays;
+          const old = cell.querySelector(".os-hol-name"); if (old) old.remove();
+          cell.classList.remove("os-holiday");
+          if (!H || H.style !== "day") return;
+          const d = new Date(Number(cell.dataset.date)), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          const names = H.days && H.days[k];
+          if (!names || !names.length) return;
+          cell.classList.add("os-holiday");
+          const n = document.createElement("div");
+          n.className = "os-hol-name"; n.textContent = names.join(" · "); n.title = names.join(" · ");
+          const head = cell.querySelector(".cellHeader"); if (head) head.insertBefore(n, head.querySelector(".cellDate")); else cell.prepend(n);
+        },
         // CX3 puts an event's title, place and notes into the page as HTML. Anyone who can name an event (a Google
         // invitation, a shared calendar link) must not be able to run code on the screen, so they go in as plain
         // text (MMM-OpenSky-Calendar decodes them again). A copy: CX3 hands the same event objects in on every redraw.
@@ -135,7 +213,7 @@ const PAGES = {
     {
       module: "MMM-OpenSky-Calendar",
       position: "fullscreen_above",
-      config: { instanceId: "OPENSKY", canAddEvents, eventColors: (s.calendar && s.calendar.colors) || null }
+      config: { instanceId: "OPENSKY", canAddEvents, eventColors, view: (s.calendar && s.calendar.view) === "agenda" ? "agenda" : "month" }
     }
   ],
   home: () => [{
@@ -145,7 +223,7 @@ const PAGES = {
       listsPage: pages.indexOf("lists") >= 0 ? pages.indexOf("lists") : null,
       canAddEvents,
       maxEventsPerDay: 4,
-      eventColors: (s.calendar && s.calendar.colors) || null,
+      eventColors,
       photos: {
         enabled: !(s.photos && s.photos.enabled === false),
         provider: (s.photos && s.photos.provider) || "folder",
@@ -154,7 +232,10 @@ const PAGES = {
         url: (s.photos && s.photos.url) || null,
         intervalSeconds: (s.photos && s.photos.intervalSeconds) || 30
       },
-      pickup: pickupSchedule(s.pickup)
+      pickup: pickupSchedule(s.pickup),
+      meals: pages.includes("meals") && !(s.meals && s.meals.onHome === false),   // each day's dinner on its tile
+      chores: pages.includes("chores") && !(s.chores && s.chores.onHome === false),   // today's chores left, on today's tile
+      weatherLow: !!(s.weather && s.weather.showLow)   // day tiles: "45° 32°" instead of "45°"
     }
   }],
   lists: () => [{
@@ -168,6 +249,31 @@ const PAGES = {
     config: {
       source: (s.wordgame && s.wordgame.source === "opensky") ? "opensky" : "nyt",
       extraWords: (s.wordgame && Array.isArray(s.wordgame.extraWords)) ? s.wordgame.extraWords : []
+    }
+  }],
+  chores: () => [{
+    module: "MMM-OpenSky-Chores",
+    position: "fullscreen_above",
+    config: { people: profiles, firstDayOfWeek: locale.firstDayOfWeek === 1 ? 1 : 0 }
+  }],
+  meals: () => [{
+    module: "MMM-OpenSky-Meals",
+    position: "fullscreen_above",
+    config: {
+      slots: (Array.isArray(s.meals && s.meals.slots) ? s.meals.slots : ["dinner"]).filter((x) => ["breakfast", "lunch", "dinner", "snack"].includes(x)),
+      list: (s.meals && typeof s.meals.list === "string" && s.meals.list) || "",
+      firstDayOfWeek: locale.firstDayOfWeek === 1 ? 1 : 0
+    }
+  }],
+  food: () => [{
+    module: "MMM-OpenSky-Food",
+    position: "fullscreen_above",
+    config: {
+      provider: s.food && s.food.provider === "google" ? "google" : "osm",
+      lat: Number.isFinite(s.location && s.location.latitude) ? s.location.latitude : null,   // (not `loc`: defined below)
+      lon: Number.isFinite(s.location && s.location.longitude) ? s.location.longitude : null,
+      radiusKm: Math.max(1, Math.min(40, Number(s.food && s.food.radiusKm) || 8)),
+      units: locale.units === "metric" ? "metric" : "imperial"
     }
   }],
   timer: () => [{
@@ -239,13 +345,14 @@ const fixed = [
   // (TV mode: a real keyboard, if any — the on-screen one only when keyboard.enabled is true)
   ...((s.keyboard && s.keyboard.enabled === false) || (tv && !(s.keyboard && s.keyboard.enabled === true)) ? [] : [{ module: "MMM-OpenSky-Keyboard", config: { layout: (s.keyboard && s.keyboard.layout) || "en" } }]),
   ...(familyLists.length ? [{ module: "MMM-OpenSky-Lists", config: { lists: familyLists, refreshMinutes: listSettings.refreshMinutes || 2 } }] : []),
-  ...(calendarSources.length ? [{ module: "MMM-OpenSky-EventEditor", config: { editable: editableCalendars, servicePort } }] : []),
-  ...(calendarSources.length ? [{ module: "MMM-OpenSky-Calendars", config: { sources: calendarSources } }] : []),
+  ...(calendarSources.length ? [{ module: "MMM-OpenSky-EventEditor", config: { editable: editableCalendars, servicePort, firstDayOfWeek: locale.firstDayOfWeek === 1 ? 1 : 0 } }] : []),
+  ...(calendarSources.length ? [{ module: "MMM-OpenSky-Calendars", config: { sources: calendarSources, holidayStyle } }] : []),
   {
     module: "MMM-OpenSky-Header",
     position: "top_bar",
     config: {
       title: familyName || "Our Family",
+      profiles,
       time: { format12: locale.timeFormat !== 24, showSeconds: false, updateInterval: 1000 },
       weather: {
         provider: (s.weather && s.weather.provider) || "open-meteo",
@@ -255,7 +362,7 @@ const fixed = [
       },
       countdown: {
         // US: built-in list (with Mother's Day, Halloween…); other countries: from the Holidays calendar
-        holidays: header.holidays === "none" ? "none" : (!cal.holidays || cal.holidays === "US") ? "US" : (cal.holidays === "none" ? "none" : "calendar"),
+        holidays: header.holidays === "none" || holidayKind === "none" ? "none" : holidayKind === "US" ? "US" : "calendar",
         custom: Array.isArray(header.occasions) ? header.occasions : [],
         birthdays: header.birthdaysFromCalendar !== false
       },
@@ -270,8 +377,14 @@ const fixed = [
       familyInitial: (familyName.replace(/^the\s+/i, "")[0] || "H").toUpperCase(),
       idleReturnMinutes: (s.sidebar && Number.isFinite(s.sidebar.idleReturnMinutes)) ? s.sidebar.idleReturnMinutes : 5,
       screenServiceUrl: (s.screen && s.screen.serviceUrl) || null,
+      frameMinutes: frameMinutes(s.photos),
       showSettings: true,
       accent: accentOf(s.look && s.look.accent),
+      theme: ["dark", "auto"].includes(s.look && s.look.theme) ? s.look.theme : "light",
+      pastEvents: pastEvents(s.calendar),
+      dragToScroll: !(s.screen && s.screen.dragToScroll === false),   // a touchscreen that acts as a mouse scrolls too
+      lat: Number.isFinite(s.location && s.location.latitude) ? s.location.latitude : null,
+      lon: Number.isFinite(s.location && s.location.longitude) ? s.location.longitude : null,
       scale: (s.look && s.look.scale) || "auto",
       tv
     }

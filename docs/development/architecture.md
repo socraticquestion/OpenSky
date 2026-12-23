@@ -39,6 +39,7 @@ opensky/
 | MMM-OpenSky-CalendarNav / -CalendarHelper / -EventEditor | MMM-CalendarNav / -CalendarHelper / -CalendarEditor | month/week view uses MMM-CalendarExt3 (pinned + patch) |
 | MMM-OpenSky-Lists ✅ | MMM-Todoist / MMM-TaskEditor / MMM-TodoistQuickAdd | `lib/lists.js` providers: on-device (default, `config/lists.json`), Todoist (token in secrets.json); add / edit / check-off-with-Undo popups; broadcasts `OPENSKY_LISTS` |
 | MMM-OpenSky-ListsPage ✅ | (Todoist page) | page `lists`: every list side by side; columns drawn by `lib/client` `OpenSkyListColumn` (+ `list-columns.css`), same as Home |
+| Profiles (in Header, Calendars, Lists) | — | `opensky.json → profiles [{name,color}]`; sources and lists carry `profiles: [names]` (resolved by `config.js`). The Header's circles send `OPENSKY_PROFILE_FILTER {selected}`; Calendars and Lists filter what they broadcast, so every page follows. Unlinked sources/lists hide while a filter is on; Holidays stay |
 | MMM-OpenSky-Timer | MMM-Timer | |
 | MMM-OpenSky-Settings ✅ | the reference build's settings module | panel on `OPENSKY_SETTINGS_OPEN`; `config/device.json`; brightness: sysfs backlight → ddcutil → software dim; wpctl volume; sleep schedule drives the Sidebar (`OPENSKY_SLEEP`/`OPENSKY_WAKE`); `OPENSKY_DRY_RUN=1` in tests |
 | MMM-OpenSky-WordGame ✅ | MMM-Wordle | page `wordgame`; words/ from SCOWL (licence in words/SCOWL-COPYRIGHT.txt); daily word = NYT (default, `OPENSKY_NYT_URL` in tests) or answers[days since 2026-01-01] (backup / `source: "opensky"`); the answer never reaches the page before the game ends; `config/wordgame.json` |
@@ -118,4 +119,8 @@ Phone page: `modules/MMM-OpenSky-Setup/phone/` (no libraries). QR: `lib/client/v
   default user via the adm group); `journalctl --user` finds nothing.
 - Port 5050 (first choice for the calendar helper) clashed with another program on a real Pi → 5747, and the service
   now says plainly when its port is taken.
+- Never use the browser's own `<select>`, `<input type=time>` or `<input type=date>` on the screen: Electron opens
+  them in a separate native popup that a finger can't drag to scroll (a user needed a keyboard). Use
+  `lib/client/picker.js` (`OpenSkyPicker.enhance(root)` after drawing; the original stays hidden as the value
+  holder, so `.value` and `change` keep working). Tested with real touch events in `tools/scenarios/touch-pickers.js`.
 

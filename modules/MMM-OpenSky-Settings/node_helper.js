@@ -24,6 +24,7 @@ const dns = require("dns").promises;
 const backup = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "backup.js"));
 const screen = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "screen.js"));
 const accent = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "accent.js"));
+const holidays = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "holidays.js"));
 
 const DRY = process.env.OPENSKY_DRY_RUN === "1";
 // the icons a web page can have (same list as OpenSkyIcons.webPage in lib/client/opensky-client.js)
@@ -280,16 +281,24 @@ module.exports = NodeHelper.create({
 
   sendPrefs(extra = {}) {
     const s = this.readSettings();
-    const names = { home: "Home", calendar: "Calendar", lists: "Lists", wordgame: "Word Game", timer: "Timer", music: "Music" };
+    const names = { home: "Home", calendar: "Calendar", lists: "Lists", chores: "Chores", meals: "Meals", food: "Food", wordgame: "Word Game", timer: "Timer", music: "Music" };
     for (const [k, e] of Object.entries(s.embeds || {})) names[k] = (e && e.title) || k;
     const pages = Array.isArray(s.pages) ? s.pages.filter((p) => names[p]) : ["home", "timer"];
     this.sendSocketNotification("OS_SET_PREFS", {
-      pages, names,
+      pages, names, countries: holidays.COUNTRIES,
       prefs: {
         accent: accent.normalize(s.look && s.look.accent) || "peach",   // (checked: it goes into the panel's HTML)
+        theme: ["dark", "auto"].includes(s.look && s.look.theme) ? s.look.theme : "light",
         wordgame: (s.wordgame && s.wordgame.source) === "opensky" ? "opensky" : "nyt",
         photos: !(s.photos && s.photos.enabled === false),
-        trashDay: (s.pickup && s.pickup.trashDay) || ""
+        frameMinutes: s.photos && "frameMinutes" in s.photos && Number.isFinite(Number(s.photos.frameMinutes)) ? Math.max(0, Math.min(240, Math.round(Number(s.photos.frameMinutes)))) : 10,
+        pastEvents: ["grey", "hide"].includes(s.calendar && s.calendar.pastEvents) ? s.calendar.pastEvents : "fade",
+        trashDay: (s.pickup && s.pickup.trashDay) || "",
+        // public holidays: a country code, "link" (a holiday calendar's address, set up on the phone) or "none"
+        holidays: (() => { const h = String((s.calendar && s.calendar.holidays) || "US").trim(); return /^(https?|webcal):\/\//i.test(h) ? "link" : h === "none" ? "none" : /^[A-Za-z]{2}$/.test(h) ? h.toUpperCase() : "none"; })(),
+        holidayStyle: s.calendar && s.calendar.holidayStyle === "day" ? "day" : "event",
+        holidayShift: !(s.pickup && s.pickup.holidayRule === "none"),
+        ...this.pickupPrefs(s.pickup || {})
       },
       // web pages: what the screen needs to list / edit them (a PIN page's address and PIN stay in secrets.json)
       embeds: Object.entries(s.embeds || {}).map(([key, e]) => ({ key, title: (e && e.title) || key, icon: (e && e.icon) || (key === "smarthome" ? "smarthome" : "embed"), url: (e && e.url) || null, locked: this.embedLocked(key) })),
@@ -309,6 +318,13 @@ module.exports = NodeHelper.create({
     fs.renameSync(`${backup.SECRETS}.tmp`, backup.SECRETS);
     fs.chmodSync(backup.SECRETS, 0o600);
   },
+  // Recycling / yard waste days for the panel: "same" (with the trash) · "none" · "monday"… (yard: "" · "same" · "after" · "monday"…)
+  pickupPrefs(pk) {
+    const r = pk.recycling || {}, y = pk.yardWaste || {};
+    const name = (v) => (typeof v === "string" ? v.toLowerCase() : ["", "monday", "tuesday", "wednesday", "thursday", "friday"][Number(v)] || "");
+    return { recyclingDay: r.every === 0 ? "none" : name(r.day) || "same", yardDay: y.day === "same" || y.day === "after" ? y.day : name(y.day), cityPreset: !!pk.preset };
+  },
+
   embedLocked(key) {
     let sec; try { sec = this.readSecrets(); } catch (e) { return false; }
     const e = (sec.embeds || {})[key]; return !!(e && /^\d{4,8}$/.test(String(e.pin || "")));
@@ -373,9 +389,34 @@ module.exports = NodeHelper.create({
       s.look = s.look || {};
       if (a === "peach") delete s.look.accent; else s.look.accent = a;
     }
+    if ("theme" in patch) { s.look = s.look || {}; if (["dark", "auto"].includes(patch.theme)) s.look.theme = patch.theme; else delete s.look.theme; }   // live (the sidebar was told)
+    if ("pastEvents" in patch) { s.calendar = s.calendar || {}; if (["grey", "hide"].includes(patch.pastEvents)) s.calendar.pastEvents = patch.pastEvents; else delete s.calendar.pastEvents; }   // live (the sidebar was told)
     if ("wordgame" in patch) { s.wordgame = s.wordgame || {}; s.wordgame.source = patch.wordgame === "opensky" ? "opensky" : "nyt"; restartNeeded = true; }
     if ("photos" in patch) { s.photos = s.photos || {}; s.photos.enabled = !!patch.photos; restartNeeded = true; }
+    if ("frameMinutes" in patch) { s.photos = s.photos || {}; s.photos.frameMinutes = Math.max(0, Math.min(240, Math.round(Number(patch.frameMinutes)) || 0)); }   // live (the sidebar was told)
+    if ("holidays" in patch) {   // a country code or "none" (a link is set up on the phone)
+      const h = String(patch.holidays || "");
+      if (h === "none" || holidays.COUNTRIES.includes(h)) { s.calendar = s.calendar || {}; s.calendar.holidays = h; if (h !== (s.locale && s.locale.country)) delete s.calendar.holidaysRegion; restartNeeded = true; }
+    }
+    if ("holidayStyle" in patch) { s.calendar = s.calendar || {}; if (patch.holidayStyle === "day") s.calendar.holidayStyle = "day"; else delete s.calendar.holidayStyle; }   // live (the calendars were told)
+    if ("holidayShift" in patch) { s.pickup = s.pickup || {}; if (patch.holidayShift) delete s.pickup.holidayRule; else s.pickup.holidayRule = "none"; restartNeeded = true; }
     if ("trashDay" in patch) { s.pickup = s.pickup || {}; s.pickup.trashDay = String(patch.trashDay || ""); restartNeeded = true; }
+    const DAY = /^(monday|tuesday|wednesday|thursday|friday)$/;
+    if ("recyclingDay" in patch) {
+      s.pickup = s.pickup || {};
+      const r = { ...(s.pickup.recycling || {}) }, v = String(patch.recyclingDay || "");
+      if (v === "none") r.every = 0;
+      else { if (r.every === 0) r.every = 1; if (DAY.test(v)) r.day = v; else delete r.day; }
+      if (Object.keys(r).length === 1 && r.every === 1) delete s.pickup.recycling; else s.pickup.recycling = r;
+      restartNeeded = true;
+    }
+    if ("yardDay" in patch) {
+      s.pickup = s.pickup || {};
+      const v = String(patch.yardDay || "");
+      if (!v) delete s.pickup.yardWaste;
+      else if (DAY.test(v) || v === "same" || v === "after") s.pickup.yardWaste = { every: 1, months: [4, 11], ...(s.pickup.yardWaste && s.pickup.yardWaste.day ? s.pickup.yardWaste : {}), day: v };
+      restartNeeded = true;
+    }
     if (patch.backup && typeof patch.backup === "object") {
       const b = { ...(s.backup || {}), ...patch.backup };
       if (!b.destination) delete b.destination;

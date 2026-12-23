@@ -8,8 +8,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, .5);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, .6);   /* plain dim: a backdrop blur re-blurs the whole screen on every scroll frame */
   animation: osl-fade .2s ease;
 }
 @keyframes osl-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -64,7 +63,7 @@
   cursor: pointer;
 }
 .osl-btn:disabled { opacity: .6; }
-.osl-primary { background: var(--osl-accent); color: #fff; }
+.osl-primary { background: color-mix(in srgb, var(--osl-accent) 78%, black); color: #fff; }   /* (the list color, deep enough for white text) */
 .osl-cancel { background: #f3f4f6; color: #374151; }
 .osl-done { background: #e6f4ec; color: #22603f; }
 .osl-danger { margin-right: auto; background: #fde8e4; color: #a33a28; }   /* on the left, away from Save */

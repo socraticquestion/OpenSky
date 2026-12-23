@@ -26,7 +26,7 @@ screen is off (an update, a crash), it turns the screen back on as it starts.
 Raspberry Pi OS blanks the screen when idle. Run `sudo raspi-config nonint do_blanking 1` (or re-run `./install.sh` and answer yes), then restart the Pi.
 
 ## No weather
-- `location` needs a latitude and longitude. Add them with `opensky edit` (see [configure.md](configure.md#family-and-place)).
+- `location` needs a latitude and longitude. Add them with `opensky edit` (see [Settings](configure.md#family-and-place)).
 - Using `"openweathermap"`? Check the key in `secrets.json`; new keys take up to 2 hours to start working. Or switch back to `"open-meteo"`, which needs no key.
 - The weather fills in about a minute after the internet comes back.
 
@@ -38,8 +38,11 @@ Raspberry Pi OS blanks the screen when idle. Run `sudo raspi-config nonint do_bl
 - New events in Google or Outlook can take a while to appear. Those services update their links on their own schedule, sometimes hours.
 
 ## Google calendar (with editing) problems
-See the "Problems" list at the end of [google-calendar.md](google-calendar.md). The usual cause of a sign-in that stops
+See the "Problems" list at the end of [Google Calendar](google-calendar.md). The usual cause of a sign-in that stops
 after a week is a Google app left in "Testing": publish it.
+
+## Outlook calendar (with editing) problems
+See the "Problems" list at the end of [outlook-calendar.md](outlook-calendar.md).
 
 ## iCloud / CalDAV calendar problems
 - **"was refused — check the username and (app-specific) password"**: iCloud needs an **app-specific password** (appleid.apple.com → Sign-In and Security). Your normal Apple ID password won't work.
@@ -79,9 +82,20 @@ OpenSky's calendar helper listens on port 5747 on the Pi itself. If another prog
 - A photo is sideways: OpenSky follows the photo's own rotation setting. Re-save it from a photo app to fix it.
 - Immich: check `photos.url` (with `http://` and the port, usually `:2283`) and the API key.
 
+## Food
+- **"OpenStreetMap is busy right now"**: the free map service OpenSky gets places from is sometimes overloaded or down
+  for a while. Nothing needs fixing: OpenSky tries the other public OpenStreetMap servers, then tries again by itself
+  (after 2, 5, 15 and 30 minutes, then every hour), and the page says when. *Try again* asks now. A list it already had
+  stays on the screen meanwhile.
+- **"No internet connection"**: check the screen's Wi-Fi; it tries again by itself.
+- **"Food needs setting up"**: the page says what's missing (your town, or a Google Places key). Tap *Set up from your
+  phone* and fill it in under Family or Food. A Google key that's refused: check the Places API (New) is enabled for it.
+
 ## Touch is off, or the time is wrong
 - **Time**: set the time zone with `sudo raspi-config nonint do_change_timezone <Your/Zone>` and restart.
 - **Touch lands in the wrong place**: that's the display's setting in Raspberry Pi OS (Screen Configuration → Touchscreen), not OpenSky's.
+- **Sliders work but lists won't scroll with a finger**: your touchscreen tells the Pi it's a mouse. OpenSky 2.3 and
+  later scroll for those too — run `opensky update`. (Before then, the mouse wheel scrolls.)
 
 ## Starting over
 - Settings only: rename `config/opensky.json` and run `./install.sh`. It asks the setup questions again.
@@ -95,4 +109,4 @@ Open an issue at <https://github.com/CosmoJM/OpenSky/issues> with:
 
 **Remove anything private first.** The logs don't contain your passwords, but calendar names and event titles may show up.
 
-AI assistants helping with OpenSky: start with [AGENTS.md](../AGENTS.md).
+AI assistants helping with OpenSky: start with [AGENTS.md](https://github.com/CosmoJM/OpenSky/blob/main/AGENTS.md).

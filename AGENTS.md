@@ -9,6 +9,8 @@ MagicMirror². This file is the entry point; read it first, then the docs it poi
 1. `PLAN.md` — goals, principles, the options matrix (which providers exist or are planned) and the roadmap.
 2. `docs/` — user documentation: `install.md`, `configure.md` (every setting in `opensky.json` / `secrets.json`),
    `troubleshooting.md`. Point people there rather than re-explaining.
+   `docs/` is also published as a static site by GitHub Pages (`docs/_config.yml`, Jekyll): keep links relative and
+   inside `docs/`.
 3. `docs/development/architecture.md` — how OpenSky is put together (distribution on upstream MagicMirror²,
    settings vs secrets, module names, services, lessons learned). Testing guide: `docs/development/testing.md`.
 
@@ -42,6 +44,10 @@ The settings files are found through environment variables set by the services (
 ## Conventions for code changes
 - Module fields/methods must not reuse MagicMirror's `Module` names (`data`, `show`, `hide`, `config`, `name`…).
 - No emoji in the UI (Raspberry Pi OS has no color-emoji font) — use inline SVG.
+- Words people see are English in the code; every phrase goes in `lib/i18n/table.js` with its translations (a row:
+  English, es, fr, de, pt). The translator (lib/client/i18n.js) swaps them on the screen and the phone page; text the
+  family typed is skipped (add your element to its skip list). `tools/scenarios/i18n-tour.js` fails on a missed phrase.
+- No native dropdowns or date/time pickers on the screen (a finger can't scroll them): call `OpenSkyPicker.enhance(root)` from `lib/client/picker.js`.
 - Errors people see are plain and say what to do ("check the app-specific password in secrets.json").
 - Private values never reach a log or the page: node helpers read `secrets.json`; the test harness fails a run if
   any `secrets.json` value appears in MagicMirror's output.

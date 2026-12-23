@@ -5,7 +5,10 @@
  * - Shift = one capital letter (an empty box starts with a capital, like a phone); "123" = numbers and symbols.
  * - Return: a new line in a multi-line box, otherwise an Enter key press (the popup's main button reacts to it).
  * - body.kb-open while it's up, so popups move above it (styles in MMM-OpenSky-Keyboard.css).
+ * - Hold a letter for its accents (á, é, ñ, ç, ü, ß…), as on a phone: they pop up above the key; tap one.
  * Other modules may call showKeyboard() / hideKeyboard() (never show()/hide(): those are MagicMirror's own).
+ * - A "remote" target types somewhere this page can't reach itself (a web page on an embed page, MMM-OpenSky-Embed):
+ *   { remote: true, view, isConnected, empty, type, multi, insert(text), key("Backspace" | "Enter"), blur() }.
  */
 Module.register("MMM-OpenSky-Keyboard", {
   defaults: {
@@ -19,6 +22,9 @@ Module.register("MMM-OpenSky-Keyboard", {
     }
   },
 
+  // press and hold a letter for these (Spanish, French, German, Portuguese and more)
+  ACCENTS: { a: "áàâäãåæ", e: "éèêë", i: "íìîï", o: "óòôöõœø", u: "úùûü", c: "ç", n: "ñ", s: "ß", y: "ÿý" },
+
   getStyles() { return ["MMM-OpenSky-Keyboard.css"]; },
 
   start() {
@@ -27,7 +33,12 @@ Module.register("MMM-OpenSky-Keyboard", {
     this.target = null;
     document.addEventListener("focusin", (e) => { if (this.typeable(e.target)) this.showKeyboard(e.target); }, true);
     // nothing typeable focused any more → hide (checked after the focus settles)
-    document.addEventListener("focusout", () => setTimeout(() => { if (!this.typeable(document.activeElement)) this.hideKeyboard(); }, 120), true);
+    // (typing into a web page: the focus is on its <webview>, which says itself when its box is done)
+    document.addEventListener("focusout", () => setTimeout(() => {
+      if (this.typeable(document.activeElement)) return;
+      if (this.target && this.target.remote && document.activeElement === this.target.view) return;
+      this.hideKeyboard();
+    }, 120), true);
     // While it's open, pressing a button (a popup's Add / Save / Cancel…) must not take the focus off the text box:
     // the keyboard would close and the popup slide back down while the finger is still on the screen, so the finger
     // was lifted somewhere else and the tap was lost (on touchscreens; Return worked). The button's click still runs.
@@ -63,9 +74,22 @@ Module.register("MMM-OpenSky-Keyboard", {
     this.root.addEventListener("pointerdown", (e) => e.preventDefault());
     this.root.addEventListener("mousedown", (e) => e.preventDefault());
     this.root.addEventListener("click", (e) => {
+      const acc = e.target.closest(".okb-acc");
+      if (acc) { this.closeAccents(); this.press(acc.dataset.key); return; }
       const k = e.target.closest(".okb-key");
-      if (k) this.press(k.dataset.key);
+      if (!k) { this.closeAccents(); return; }
+      if (this.heldShown === k) { this.heldShown = null; return; }   // the hold opened the accents: this lift isn't a press
+      this.closeAccents();
+      this.press(k.dataset.key);
     });
+    // hold a letter → its accents
+    this.root.addEventListener("pointerdown", (e) => {
+      const k = e.target.closest(".okb-key");
+      clearTimeout(this.holdTimer);
+      if (!k || !this.ACCENTS[k.dataset.key] || this.layer !== "letters") return;
+      this.holdTimer = setTimeout(() => this.openAccents(k), 450);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => this.root.addEventListener(ev, () => clearTimeout(this.holdTimer)));
     document.body.appendChild(this.root);
     this.draw();
   },
@@ -80,7 +104,7 @@ Module.register("MMM-OpenSky-Keyboard", {
     this.root.innerHTML = `<div class="okb-rows">${rows.map((row) => `<div class="okb-row">${row.map((k) => {
       const special = k.startsWith("{");
       const text = special ? label[k] : (this.shift && this.layer === "letters" ? k.toUpperCase() : k);
-      const cls = special ? ` okb-${k.slice(1, -1)}` : "";
+      const cls = special ? ` okb-${k.slice(1, -1)}` : this.ACCENTS[k] ? " okb-has-acc" : "";
       const on = k === "{shift}" && this.shift ? " on" : "";
       return `<button class="okb-key${cls}${on}" data-key="${k.replace(/"/g, "&quot;")}">${text}</button>`;
     }).join("")}</div>`).join("")}<button class="okb-key okb-hide" data-key="{hide}" aria-label="Hide keyboard"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>`;
@@ -92,6 +116,7 @@ Module.register("MMM-OpenSky-Keyboard", {
     if (key === "{hide}") { if (el) el.blur(); this.hideKeyboard(); return; }
     if (key === "{shift}") { this.shift = !this.shift; this.draw(); return; }
     if (key === "{numbers}" || key === "{letters}") { this.layer = key === "{numbers}" ? "numbers" : "letters"; this.shift = false; this.draw(); return; }
+    if (el && el.remote) { this.pressRemote(el, key); return; }
     if (!el || !document.body.contains(el)) { this.hideKeyboard(); return; }
     if (key === "{enter}") {
       if (el.tagName === "TEXTAREA") this.insert(el, "\n");
@@ -109,6 +134,39 @@ Module.register("MMM-OpenSky-Keyboard", {
     if (this.shift) { this.shift = false; this.draw(); }   // shift is for one letter
     if (this.layer === "numbers" && ch === " ") { this.layer = "letters"; this.draw(); }   // back to letters after a space
   },
+
+  // into a web page: real key presses there (its own page sees ordinary typing)
+  pressRemote(el, key) {
+    if (!el.isConnected) { this.hideKeyboard(); return; }
+    if (key === "{enter}") { el.key("Enter"); return; }
+    if (key === "{back}") { el.key("Backspace"); return; }
+    let ch = key === "{space}" ? " " : key;
+    if (this.shift && this.layer === "letters") ch = ch.toUpperCase();
+    el.insert(ch);
+    if (this.shift) { this.shift = false; this.draw(); }
+    if (this.layer === "numbers" && ch === " ") { this.layer = "letters"; this.draw(); }
+  },
+
+  openAccents(key) {
+    this.closeAccents();
+    const up = this.shift;
+    const box = document.createElement("div");
+    box.className = "okb-accents";
+    for (const ch of this.ACCENTS[key.dataset.key]) {
+      const b = document.createElement("button");
+      b.className = "okb-acc";
+      b.dataset.key = ch;   // (press() makes it a capital while shift is on)
+      b.textContent = up ? ch.toUpperCase() : ch;
+      box.appendChild(b);
+    }
+    this.root.appendChild(box);
+    const r = key.getBoundingClientRect(), root = this.root.getBoundingClientRect();
+    box.style.left = `${Math.max(4, Math.min(root.width - box.offsetWidth - 4, r.left - root.left + r.width / 2 - box.offsetWidth / 2))}px`;
+    box.style.top = `${r.top - root.top - box.offsetHeight - 8}px`;
+    this.heldShown = key;
+  },
+
+  closeAccents() { const a = this.root && this.root.querySelector(".okb-accents"); if (a) a.remove(); },
 
   insert(el, text) {
     const start = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? el.value.length;
@@ -132,10 +190,12 @@ Module.register("MMM-OpenSky-Keyboard", {
   /* ---------------- public ---------------- */
   showKeyboard(el) {
     this.build();
-    this.target = el && el.tagName ? el : (this.typeable(document.activeElement) ? document.activeElement : this.target);
-    this.layer = this.target && /^(tel|number)$/i.test(this.target.getAttribute("type") || "") ? "numbers" : "letters";
+    this.target = el && (el.tagName || el.remote) ? el : (this.typeable(document.activeElement) ? document.activeElement : this.target);
+    const t = this.target, remote = !!(t && t.remote);
+    this.layer = t && /^(tel|number)$/i.test((remote ? t.type : t.getAttribute("type")) || "") ? "numbers" : "letters";
     // an empty box starts with a capital letter (like a phone); data-okb-caps="off" turns that off
-    this.shift = !!(this.target && !this.target.value && this.layer === "letters" && this.target.dataset.okbCaps !== "off");
+    // (not in a web page's search / address / password boxes)
+    this.shift = !!(t && this.layer === "letters" && (remote ? t.empty && !/^(search|email|url|password)$/i.test(t.type) : !t.value && t.dataset.okbCaps !== "off"));
     this.draw();
     this.root.hidden = false;
     document.body.classList.add("kb-open");
@@ -144,6 +204,7 @@ Module.register("MMM-OpenSky-Keyboard", {
 
   hideKeyboard() {
     if (!this.root || this.root.hidden) return;
+    this.closeAccents();
     this.root.hidden = true;
     this.target = null;
     this.watcher.disconnect();
